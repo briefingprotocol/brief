@@ -1,0 +1,56 @@
+{
+  "name": "@briefingprotocol/brief",
+  "version": "0.1.0",
+  "description": "Send decision briefs from coding agents to a person's phone and wait for the answers.",
+  "keywords": [
+    "agents",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "cli",
+    "end-to-end-encryption"
+  ],
+  "homepage": "https://github.com/briefingprotocol/brief/tree/main/node#readme",
+  "bugs": {
+    "url": "https://github.com/briefingprotocol/brief/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/briefingprotocol/brief.git",
+    "directory": "node"
+  },
+  "license": "Apache-2.0",
+  "author": "Fresko Digital LLC",
+  "type": "module",
+  "bin": {
+    "brief": "dist/brief.mjs"
+  },
+  "files": [
+    "dist/brief.mjs",
+    "dist/THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test --test-reporter=spec test/*.test.ts",
+    "vectors": "node scripts/crypto-vectors.ts",
+    "vectors:pairing": "node scripts/pairing-vectors.ts",
+    "vectors:linking": "node scripts/linking-vectors.ts",
+    "cases:validation": "node scripts/validation-cases.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "esbuild": "^0.28.2",
+    "image-size": "2.2.0",
+    "jsqr": "1.4.0",
+    "qr": "0.7.2",
+    "typescript": "^7.0.2",
+    "zod": "4.6.7"
+  }
+}

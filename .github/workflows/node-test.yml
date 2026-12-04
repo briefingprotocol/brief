@@ -1,0 +1,57 @@
+name: node tests
+
+on:
+  push:
+    paths:
+      - "node/**"
+      - "vectors/**"
+      - "skills/brief/**"
+      - "rust/dist/**"
+      - "rust/THIRD-PARTY-NOTICES.txt"
+      - ".github/workflows/node-test.yml"
+  pull_request:
+    paths:
+      - "node/**"
+      - "vectors/**"
+      - "skills/brief/**"
+      - "rust/dist/**"
+      - "rust/THIRD-PARTY-NOTICES.txt"
+      - ".github/workflows/node-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The bundle runs on Node 22.0 and later. The tests run the TypeScript sources with Node's
+        # type stripping and act as the phone with ML-DSA-87 keys, which need 22.20 or later; "22"
+        # resolves to the newest 22.x.
+        os: [ubuntu-latest]
+        node-version: ["22", "24", "26"]
+        include:
+          - os: ubuntu-24.04-arm
+            node-version: "24"
+          - os: macos-latest
+            node-version: "24"
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: node/package-lock.json
+      - run: npm ci
+      # Builds (type-check and bundle), then runs every test. The skill and the wasm the bundle
+      # inlines and the vectors the tests read are outside node/, which is why their paths trigger
+      # this too.
+      - run: npm test

@@ -1,0 +1,67 @@
+name: rust
+
+on:
+  push:
+    paths:
+      - "rust/**"
+      - "vectors/crypto/**"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    paths:
+      - "rust/**"
+      - "vectors/crypto/**"
+      - ".github/workflows/rust.yml"
+  # New advisories arrive without a push.
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # rust-toolchain.toml pins the toolchain; rustup installs it on the first cargo command.
+      - run: cargo test --locked
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+      # The committed wasm in dist/, as Node loads it, against the shared X-Wing vectors.
+      - run: node scripts/check-node.mjs
+
+  wasm:
+    # The committed dist/ must be exactly what the pinned Linux builder makes of these sources.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: ./scripts/build-linux.sh --check
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # Installed outside rust/, with the runner's stable toolchain rather than the pinned one.
+      - run: cargo install --locked --version 0.23.0 cargo-audit
+      - run: cargo audit
+        working-directory: rust

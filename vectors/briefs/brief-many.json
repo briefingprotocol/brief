@@ -1,0 +1,99 @@
+{
+  "id": "br_3m7q9x2k5w8d6v1n4c7z",
+  "status": "waiting",
+  "spec": 1,
+  "title": "Empty states before the release",
+  "body": "The empty-state component is in. Five pages still show a blank grid when there is nothing to list.",
+  "repo": "gallery-web",
+  "branch": "claude/empty-states",
+  "agent": "Claude Code",
+  "environment": "studio-mbp",
+  "createdAt": "2026-11-26T20:50:00Z",
+  "answeredAt": null,
+  "pickedUpAt": null,
+  "doneAt": null,
+  "cancelledAt": null,
+  "cancelReason": null,
+  "points": [
+    {
+      "id": "p1",
+      "title": "Which pages get the empty state in this PR?",
+      "tag": "Scope",
+      "tagColor": "blue",
+      "body": "Each one is a few lines: the component takes a title and one action. I recommend the pages a new person lands on first; the rest can follow next week.",
+      "images": [],
+      "select": "many",
+      "options": [
+        {
+          "id": "o1",
+          "label": "Library",
+          "description": "The first page a new person sees.",
+          "recommended": true,
+          "requiresNote": false,
+          "details": "\"Nothing here yet\" with an Import button, in `src/app/library/page.tsx`."
+        },
+        {
+          "id": "o2",
+          "label": "Wall",
+          "description": "Shown when a person has no frames yet.",
+          "recommended": true,
+          "requiresNote": false,
+          "details": ""
+        },
+        {
+          "id": "o3",
+          "label": "Following",
+          "description": "Empty until they follow someone.",
+          "recommended": true,
+          "requiresNote": false,
+          "details": ""
+        },
+        {
+          "id": "o4",
+          "label": "Search results",
+          "description": "A search with no matches.",
+          "recommended": false,
+          "requiresNote": false,
+          "details": ""
+        },
+        {
+          "id": "o5",
+          "label": "Settings › Devices",
+          "description": "Only reached from Settings.",
+          "recommended": false,
+          "requiresNote": false,
+          "details": ""
+        }
+      ]
+    },
+    {
+      "id": "p2",
+      "title": "Ship them behind the release flag?",
+      "tag": "Question",
+      "tagColor": "blue",
+      "body": "",
+      "images": [],
+      "select": "one",
+      "options": [
+        {
+          "id": "o1",
+          "label": "Behind the flag",
+          "description": "On for everyone with Monday's release.",
+          "recommended": true,
+          "requiresNote": false,
+          "details": ""
+        },
+        {
+          "id": "o2",
+          "label": "Straight to everyone",
+          "description": "Live as soon as it merges.",
+          "recommended": false,
+          "requiresNote": false,
+          "details": ""
+        }
+      ]
+    }
+  ],
+  "response": null,
+  "outcome": null
+}

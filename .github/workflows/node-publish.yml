@@ -1,0 +1,131 @@
+name: node publish
+
+# Publishes node/ to npm as @briefingprotocol/brief when a tag such as node-v0.1.0 is pushed.
+# Authenticates with npm trusted publishing (OIDC): no npm token is stored anywhere.
+#
+# Three jobs. "wasm" rebuilds the Rust core on the tagged commit and checks it matches the committed
+# rust/dist/ that the bundle inlines. "build" checks the tag, tests and packs the tarball, without
+# an OIDC token. "publish" waits for both and publishes that tarball, with the OIDC token and
+# without running any install or lifecycle script.
+#
+# Bootstrap, once, in this order: npm sets up a trusted publisher only for a package that already
+# exists, and the gates in front of the publisher must exist before it does.
+#   1. The @briefingprotocol scope exists on npm.
+#   2. On GitHub, create the environment "npm" with required reviewers, and a ruleset protecting
+#      node-v* tags, so that pushing a tag alone can't publish.
+#   3. Publish 0.1.0 by hand, with 2FA, from a clean checkout of the commit node-v0.1.0 will name:
+#        cd node && npm ci && npm test && npm publish --access public
+#      That version has no provenance; every later one, published by this workflow, does.
+#   4. On the package's settings on npmjs.com, add a trusted publisher: GitHub Actions, organization
+#      briefingprotocol, repository brief, workflow node-publish.yml, environment npm (the fields
+#      are case-sensitive).
+#   5. Set the package's publishing access to require 2FA and disallow tokens.
+#   6. Push the tag node-v0.1.0 only after step 4. Pushing it runs this workflow, and its publish
+#      job fails because 0.1.0 is already on npm (before step 4, also for want of a publisher):
+#      that failed run is expected and harmless.
+# From then on, bump node/package.json's version on main, tag node-v<version> and push the tag.
+on:
+  push:
+    tags:
+      - "node-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    # The wasm the bundle inlines must be exactly what the pinned Linux builder makes of the tagged
+    # commit's Rust sources.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: ./scripts/build-linux.sh --check
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The full history, to check the tagged commit is on main.
+          fetch-depth: 0
+      - name: Check the tagged commit is on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "The tag $GITHUB_REF_NAME names a commit that is not on main." >&2
+            exit 1
+          fi
+      - name: Check the tag matches the package version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [ "$GITHUB_REF_NAME" != "node-v$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match node/package.json's version $version." >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+          # No dependency cache in a release build.
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm test
+      # prepack rebuilds dist/ from the tested sources.
+      - name: Pack
+        run: |
+          mkdir ../pack
+          npm pack --pack-destination ../pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: pack/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [wasm, build]
+    # Trusted publishing works only on GitHub-hosted runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The trusted publisher on npm names this environment; its reviewers approve each publish.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # for the OIDC token npm exchanges for a short-lived publish credential
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: pack
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          # Trusted publishing needs npm 11.5.1 or later; Node 24 ships with it.
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - name: Check npm can publish with OIDC
+        run: |
+          npm --version
+          node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)' "$(npm --version)" ||
+            { echo "Trusted publishing needs npm 11.5.1 or later." >&2; exit 1; }
+      # The tarball the build job tested, as it is: nothing is installed, built or run here.
+      # Provenance is attached automatically with OIDC from a public repository; the flag makes
+      # that explicit.
+      - name: Publish
+        run: |
+          set -- pack/*.tgz
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "Expected exactly one tarball from the build job." >&2
+            exit 1
+          fi
+          npm publish "$1" --provenance --access public --ignore-scripts

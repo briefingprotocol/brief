@@ -1,0 +1,85 @@
+{
+  "title": "Wall page: review findings and the new person page",
+  "body": "[PR #362](https://github.com/example/gallery-web/pull/362) is ready to merge. An independent review found one medium and two low issues. I also have a data-model question, and the person page changed enough that you should see it.",
+  "repo": "gallery-web",
+  "branch": "claude/wall-library",
+  "agent": "Claude Code",
+  "points": [
+    {
+      "title": "People with no frame now get a page that lists their library",
+      "tag": "Medium · confirmed",
+      "tagColor": "orange",
+      "body": "The new person page renders the library grid for everyone. That contradicts the Wall definition in the README: only people with a frame have a wall. In production, 2 of the 7 people with a public page have no frame.\n\n`src/services/wall.ts`, line 84:\n\n```ts\nconst frames = await framesFor(id)\nconst works = await publicLibrary(id)\nreturn { person, frames, works }\n```\n\nIt returns a wall even when the person has no frames.",
+      "options": [
+        {
+          "label": "Show the grid only to people with a frame",
+          "description": "Everyone else gets the same not-found page they had before this PR.",
+          "recommended": true,
+          "details": "1. Return no wall from `wallForPerson` when the person has no frames.\n2. The person route shows the existing not-found page for them.\n3. Add an integration test: a person with a public library and no frame has no page.\n\n2 files, about 40 lines, no migration."
+        },
+        {
+          "label": "Let everyone have a page with their library",
+          "description": "Changes what a wall is. I'd update the README definition and the wall copy to match.",
+          "details": "1. Keep the grid for everyone.\n2. Rewrite the Wall row in the README terminology table.\n3. Change the empty-frame copy on the person page."
+        },
+        {
+          "label": "Leave it for the follow-up list",
+          "description": "I'll add it to plans/social.md and merge as is."
+        }
+      ]
+    },
+    {
+      "title": "Tabs sit under the grid at phone widths",
+      "tag": "Low · confirmed",
+      "body": "Below 480px the Works and Following tabs render after the grid, so they are off screen on a long library.",
+      "options": [
+        { "label": "Fix now", "description": "Move the tabs above the grid at every width.", "recommended": true },
+        { "label": "Leave it for the follow-up list" }
+      ]
+    },
+    {
+      "title": "Note lookups run on every wall load and are never used",
+      "tag": "Low · plausible",
+      "body": "`wallFrames` reads each work's note, but the page no longer shows notes. I read this from the code and did not measure it.",
+      "options": [
+        { "label": "Fix now", "description": "Delete the lookup.", "recommended": true },
+        { "label": "Leave it for the follow-up list" }
+      ]
+    },
+    {
+      "title": "One wall per person, or several?",
+      "tag": "Question",
+      "tagColor": "blue",
+      "body": "Who can see a wall is a setting on the person today. If people will group frames into separate walls, such as home and studio, the setting has to move to its own table. That is cheap now and costly once people have shared links.",
+      "images": [{ "path": "shots/walls-diagram.png", "caption": "Where the setting lives in each model" }],
+      "options": [
+        {
+          "label": "One wall per person",
+          "description": "Nothing to build. The setting stays on the person, read through one service so it can move later.",
+          "recommended": true,
+          "details": "No change in this PR. `src/services/wall.ts` stays the only reader of the setting."
+        },
+        {
+          "label": "Several walls per person",
+          "description": "Adds a wall table, a migration and a wall picker on the frames page. About a day more work on this PR."
+        }
+      ]
+    },
+    {
+      "title": "Person page shows up to 20 works from their library",
+      "tag": "UI change",
+      "body": "The frame they synced last stays on top. Under it, up to 20 public works from their library, most liked first, works with a note ahead of the rest. First paint loads 3 images instead of 37.",
+      "images": [
+        { "path": "shots/person-before-phone.png", "caption": "Before · phone" },
+        { "path": "shots/person-after-phone.png", "caption": "After · phone" },
+        { "path": "shots/person-after-desktop.png", "caption": "After · desktop" }
+      ],
+      "options": [
+        { "label": "Approve", "description": "Ships as shown once the findings are fixed.", "recommended": true },
+        { "label": "Approve with changes", "description": "Say what to change in the note. I'll make the changes, then ship without asking again.", "requiresNote": true },
+        { "label": "Show me another round first", "description": "Say what to change. I'll send new screenshots in a new brief before shipping.", "requiresNote": true },
+        { "label": "Don't ship this", "description": "I'll put the page back to what is on main." }
+      ]
+    }
+  ]
+}

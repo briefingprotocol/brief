@@ -1,0 +1,315 @@
+{
+  "cases": [
+    {
+      "name": "png-honest",
+      "file": "honest.png",
+      "type": "image/png",
+      "width": 12,
+      "height": 8,
+      "bytes": 87,
+      "valid": true,
+      "firstImage": [
+        12,
+        8
+      ]
+    },
+    {
+      "name": "jpeg-honest",
+      "file": "honest.jpeg",
+      "type": "image/jpeg",
+      "width": 16,
+      "height": 8,
+      "bytes": 156,
+      "valid": true,
+      "firstImage": [
+        16,
+        8
+      ]
+    },
+    {
+      "name": "webp-honest",
+      "file": "honest.webp",
+      "type": "image/webp",
+      "width": 12,
+      "height": 8,
+      "bytes": 34,
+      "valid": true,
+      "firstImage": [
+        12,
+        8
+      ]
+    },
+    {
+      "name": "gif-honest",
+      "file": "honest.gif",
+      "type": "image/gif",
+      "width": 12,
+      "height": 8,
+      "bytes": 106,
+      "valid": true,
+      "firstImage": [
+        12,
+        8
+      ]
+    },
+    {
+      "name": "gif-87a-honest",
+      "file": "honest-87a.gif",
+      "type": "image/gif",
+      "width": 12,
+      "height": 8,
+      "bytes": 106,
+      "valid": true,
+      "firstImage": [
+        12,
+        8
+      ]
+    },
+    {
+      "name": "jpeg-multi-picture-second-image-undefined",
+      "file": "multi-picture.jpeg",
+      "type": "image/jpeg",
+      "width": 16,
+      "height": 8,
+      "bytes": 398,
+      "valid": true,
+      "firstImage": [
+        16,
+        8
+      ],
+      "note": "public.jpeg asked first; public.heic once the whole file's properties have been read"
+    },
+    {
+      "name": "gif-first-frame-smaller-than-canvas",
+      "file": "small-first-frame.gif",
+      "type": "image/gif",
+      "width": 64,
+      "height": 48,
+      "bytes": 106,
+      "valid": true,
+      "firstImage": [
+        12,
+        8
+      ]
+    },
+    {
+      "name": "gif-canvas-at-the-limit",
+      "file": "canvas-at-the-limit.gif",
+      "type": "image/gif",
+      "width": 1,
+      "height": 1,
+      "bytes": 27144,
+      "valid": true,
+      "firstImage": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "jpeg-with-a-preview-of-another-picture",
+      "file": "with-preview.jpeg",
+      "type": "image/jpeg",
+      "width": 1280,
+      "height": 640,
+      "bytes": 5185,
+      "valid": true,
+      "firstImage": [
+        1280,
+        640
+      ],
+      "note": "a dark image carrying a light 16 x 8 EXIF preview: the image is drawn, never the preview"
+    },
+    {
+      "name": "jpeg-orientation-6",
+      "file": "orientation-6.jpeg",
+      "type": "image/jpeg",
+      "width": 8,
+      "height": 16,
+      "bytes": 192,
+      "valid": true,
+      "firstImage": [
+        16,
+        8
+      ],
+      "orientation": 6,
+      "note": "stored 16 x 8 and declared 8 x 16, as the CLI declares it; drawn 8 x 16"
+    },
+    {
+      "name": "png-wider-than-drawn",
+      "file": "wide.png",
+      "type": "image/png",
+      "width": 4000,
+      "height": 4,
+      "bytes": 312,
+      "valid": true,
+      "firstImage": [
+        4000,
+        4
+      ]
+    },
+    {
+      "name": "png-declared-dimensions-differ",
+      "file": "honest.png",
+      "type": "image/png",
+      "width": 1170,
+      "height": 2532,
+      "bytes": 87,
+      "valid": true,
+      "firstImage": [
+        12,
+        8
+      ]
+    },
+    {
+      "name": "bytes-one-more-than-the-file",
+      "file": "honest.png",
+      "type": "image/png",
+      "width": 12,
+      "height": 8,
+      "bytes": 88,
+      "valid": false,
+      "refusedAt": "size"
+    },
+    {
+      "name": "bytes-one-less-than-the-file",
+      "file": "honest.png",
+      "type": "image/png",
+      "width": 12,
+      "height": 8,
+      "bytes": 86,
+      "valid": false,
+      "refusedAt": "size"
+    },
+    {
+      "name": "png-signature-broken",
+      "file": "png-signature-broken.png",
+      "type": "image/png",
+      "width": 12,
+      "height": 8,
+      "bytes": 87,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "jpeg-signature-broken",
+      "file": "jpeg-signature-broken.jpeg",
+      "type": "image/jpeg",
+      "width": 12,
+      "height": 8,
+      "bytes": 156,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "gif-signature-broken",
+      "file": "gif-signature-broken.gif",
+      "type": "image/gif",
+      "width": 12,
+      "height": 8,
+      "bytes": 106,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "webp-riff-broken",
+      "file": "webp-riff-broken.webp",
+      "type": "image/webp",
+      "width": 12,
+      "height": 8,
+      "bytes": 34,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "webp-webp-broken",
+      "file": "webp-webp-broken.webp",
+      "type": "image/webp",
+      "width": 12,
+      "height": 8,
+      "bytes": 34,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "webp-shorter-than-12-bytes",
+      "file": "webp-shorter-than-12.webp",
+      "type": "image/webp",
+      "width": 12,
+      "height": 8,
+      "bytes": 11,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "gif-declared-as-png",
+      "file": "honest.gif",
+      "type": "image/png",
+      "width": 12,
+      "height": 8,
+      "bytes": 106,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "png-declared-as-jpeg",
+      "file": "honest.png",
+      "type": "image/jpeg",
+      "width": 12,
+      "height": 8,
+      "bytes": 87,
+      "valid": false,
+      "refusedAt": "signature"
+    },
+    {
+      "name": "webp-signature-read-as-heic",
+      "file": "webp-read-as-heic.webp",
+      "type": "image/webp",
+      "width": 12,
+      "height": 8,
+      "bytes": 88,
+      "valid": false,
+      "refusedAt": "type"
+    },
+    {
+      "name": "png-header-unreadable",
+      "file": "png-header-unreadable.png",
+      "type": "image/png",
+      "width": 12,
+      "height": 8,
+      "bytes": 72,
+      "valid": false,
+      "refusedAt": "first-image"
+    },
+    {
+      "name": "jpeg-too-many-pixels",
+      "file": "jpeg-too-many-pixels.jpeg",
+      "type": "image/jpeg",
+      "width": 1,
+      "height": 1,
+      "bytes": 152,
+      "valid": false,
+      "refusedAt": "first-image"
+    },
+    {
+      "name": "gif-canvas-over-the-limit",
+      "file": "canvas-over-the-limit.gif",
+      "type": "image/gif",
+      "width": 1,
+      "height": 1,
+      "bytes": 27144,
+      "valid": false,
+      "refusedAt": "canvas"
+    },
+    {
+      "name": "gif-canvas-too-large-for-its-length",
+      "file": "canvas-too-large-for-its-length.gif",
+      "type": "image/gif",
+      "width": 1,
+      "height": 1,
+      "bytes": 35,
+      "valid": false,
+      "refusedAt": "first-image",
+      "note": "the reader reports no size for the first image, though it reports the canvas, so it never reaches the canvas check"
+    }
+  ]
+}
