@@ -1,16 +1,11 @@
 name: rust
 
+# On every pull request, whatever it touches, so these checks can be required to merge: a required
+# check that never ran would block a pull request that changes only the spec or a README.
 on:
   push:
-    paths:
-      - "rust/**"
-      - "vectors/crypto/**"
-      - ".github/workflows/rust.yml"
+    branches: [main]
   pull_request:
-    paths:
-      - "rust/**"
-      - "vectors/crypto/**"
-      - ".github/workflows/rust.yml"
   # New advisories arrive without a push.
   schedule:
     - cron: "17 6 * * 1"
