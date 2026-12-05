@@ -23,7 +23,7 @@ Briefs are sealed on the agent's computer with a credential the app makes, and o
 
 ## Status
 
-Early. The specification is at 1.0, the CLI at 0.1.0, and the formats may still change. The specification in [`spec/`](spec) is the authority: the Node CLI is one implementation of it, and the vectors in [`vectors/`](vectors) are worked values every implementation is checked against.
+Early. The specification is at 1.0, the CLI at 0.1.1, and the formats may still change. The specification in [`spec/`](spec) is the authority: the Node CLI is one implementation of it, and the vectors in [`vectors/`](vectors) are worked values every implementation is checked against.
 
 ## Install
 

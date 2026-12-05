@@ -17,6 +17,8 @@ brief --help
 
 To update it, `npm update -g @briefingprotocol/brief`. A brief from a newer version of the format, or a server that speaks a newer spec version, makes `brief` say it is out of date and leave the update to you: it never runs an installer itself.
 
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Set up
 
 `brief` talks to the Briefing Room server at `https://briefingroom.dev`. It needs a credential for an **environment** (a place agents run that can post to your inbox), which the Briefing Room app makes.
