@@ -1,22 +1,11 @@
 name: node tests
 
+# On every pull request, whatever it touches, so these checks can be required to merge: a required
+# check that never ran would block a pull request that changes only the spec or a README.
 on:
   push:
-    paths:
-      - "node/**"
-      - "vectors/**"
-      - "skills/brief/**"
-      - "rust/dist/**"
-      - "rust/THIRD-PARTY-NOTICES.txt"
-      - ".github/workflows/node-test.yml"
+    branches: [main]
   pull_request:
-    paths:
-      - "node/**"
-      - "vectors/**"
-      - "skills/brief/**"
-      - "rust/dist/**"
-      - "rust/THIRD-PARTY-NOTICES.txt"
-      - ".github/workflows/node-test.yml"
 
 permissions:
   contents: read
