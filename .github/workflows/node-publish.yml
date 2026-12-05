@@ -123,4 +123,5 @@ jobs:
             echo "Expected exactly one tarball from the build job." >&2
             exit 1
           fi
-          npm publish "$1" --provenance --access public --ignore-scripts
+          # "./": npm reads a bare "pack/name.tgz" as a GitHub user/repo and tries to clone it.
+          npm publish "./$1" --provenance --access public --ignore-scripts

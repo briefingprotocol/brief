@@ -293,7 +293,7 @@ const CONFIG_SHOWN = join("~", ".config", "briefingroom", "config.json");
 type DelayOutcome = "5m" | "3m" | "kept" | "corrupt" | "unreadable" | "variable" | "failed";
 
 // The delay goes in the config file when it has none: 5 minutes when a person runs this at a terminal
-// (stdout, so `curl ... | sh` counts, whose stdin is the pipe), 3 when an agent or a script does. A
+// (judged by stdout, so a person piping something into it counts), 3 when an agent or a script does. A
 // delay already there is the person's and kept. With BRIEFING_TOKEN set no config file is read, so
 // none is written. A file this creates holds the delay alone, which doesn't make the computer set
 // up: that takes a credential (config.ts, setUpLocally), and pair keeps the delay when it saves one.

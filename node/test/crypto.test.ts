@@ -975,7 +975,10 @@ describe("the bundle", () => {
       const packed = execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", out], {
         cwd: cli, encoding: "utf8", env: { PATH: process.env.PATH, npm_config_cache: join(out, "cache") },
       });
-      const tarball = join(out, JSON.parse(packed)[0].filename);
+      // npm 11 prints an array of packages, npm 12 an object keyed by package name.
+      const report = JSON.parse(packed);
+      const entry = Array.isArray(report) ? report[0] : Object.values(report)[0];
+      const tarball = join(out, entry.filename);
       const bundle = execFileSync("tar", ["-xOzf", tarball, "package/dist/brief.mjs"], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024, env: {} });
       const encoded = bundle.match(/"(AGFzbQ[A-Za-z0-9+/=]+)"/)?.[1];
       assert.ok(encoded, "the CLI contains the standalone wasm binary");
