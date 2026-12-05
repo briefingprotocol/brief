@@ -666,6 +666,33 @@ describe("install", () => {
     assertSkill(userCopy);
     assert.deepEqual(await whenSays(), []);
   });
+
+  test("--user from a cloud environment's setup script, in its checkout, sets up the user's agents and leaves the committed copy and the config file alone", async () => {
+    // A repository with a copy of the skill an earlier install committed, now out of date.
+    const repo = join(home, "app");
+    const committed = join(repo, ".claude", "skills", "brief");
+    mkdirSync(join(repo, "src"), { recursive: true });
+    execFileSync("git", ["init", "-q", repo]);
+    mkdirSync(committed, { recursive: true });
+    writeFileSync(join(committed, "SKILL.md"), "an older skill");
+
+    const cloud = await run(["install", "--user"], { cwd: join(repo, "src"), env: { BRIEFING_TOKEN: credential } });
+
+    assert.equal(cloud.code, 0, cloud.stderr);
+    assert.match(cloud.stdout, /^Wrote ~\/\.claude\/skills\/brief\/SKILL\.md and BRIEFING\.md \(Claude Code\)\n/);
+    assertSkill(join(home, ".claude", "skills", "brief"));
+    assertSkill(join(home, ".agents", "skills", "brief"));
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8")).hooks), ["Stop", "UserPromptSubmit"]);
+    // The repository's committed files are its team's: left as they are, and the copy that differs named.
+    assert.match(
+      cloud.stdout,
+      /\nThis repository's copy of the skill \(\.claude\/skills\/brief\) differs from this CLI's and was left as it is: brief install --repo updates it\.\n/,
+    );
+    assert.equal(readFileSync(join(committed, "SKILL.md"), "utf8"), "an older skill");
+    assert.deepEqual(readdirSync(committed), ["SKILL.md"]);
+    assert.deepEqual(readdirSync(join(repo, ".claude")), ["skills"]);
+    assert.equal(existsSync(configFile()), false);
+  });
 });
 
 // The package as npm publishes and installs it: packed (what `files` lets in), installed globally
@@ -681,7 +708,10 @@ describe("the installed package", () => {
       encoding: "utf8",
       env: npmEnv,
     });
-    const tarball = join(scratch, JSON.parse(packed)[0].filename);
+    // npm 11 prints an array of packages, npm 12 an object keyed by package name.
+    const report = JSON.parse(packed);
+    const entry = Array.isArray(report) ? report[0] : Object.values(report)[0];
+    const tarball = join(scratch, entry.filename);
     const prefix = join(scratch, "prefix");
     nodeExecFileSync("npm", ["install", "--global", "--offline", "--no-audit", "--no-fund", "--prefix", prefix, tarball], { env: npmEnv, stdio: "ignore" });
     const env = { ...sanitisedEnv(), HOME: home };

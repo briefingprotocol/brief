@@ -1,0 +1,6 @@
+# The image fixtures are exact bytes, never text: png-header-unreadable.png has no NUL for git to
+# tell by, and its signature's carriage return would read as trailing white space.
+vectors/validation/images/*.png binary
+vectors/validation/images/*.jpeg binary
+vectors/validation/images/*.gif binary
+vectors/validation/images/*.webp binary

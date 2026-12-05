@@ -65,7 +65,7 @@
           "description": "Move the tabs above the grid at every width.",
           "recommended": true,
           "requiresNote": false,
-          "details": ""
+          "details": "1. Put the tabs above the grid on every screen size.\n2. Test on Safari and Chrome, mobile and desktop.\n3. Push the fix to this PR and merge."
         },
         {
           "id": "o2",
