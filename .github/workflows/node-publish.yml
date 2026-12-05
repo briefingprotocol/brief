@@ -1,6 +1,6 @@
 name: node publish
 
-# Publishes node/ to npm as @briefingprotocol/brief when a tag such as node-v0.1.0 is pushed.
+# Publishes node/ to npm as @briefingprotocol/brief when a tag such as node-v0.1.1 is pushed.
 # Authenticates with npm trusted publishing (OIDC): no npm token is stored anywhere.
 #
 # Three jobs. "wasm" rebuilds the Rust core on the tagged commit and checks it matches the committed
@@ -8,22 +8,17 @@ name: node publish
 # an OIDC token. "publish" waits for both and publishes that tarball, with the OIDC token and
 # without running any install or lifecycle script.
 #
-# Bootstrap, once, in this order: npm sets up a trusted publisher only for a package that already
-# exists, and the gates in front of the publisher must exist before it does.
-#   1. The @briefingprotocol scope exists on npm.
-#   2. On GitHub, create the environment "npm" with required reviewers, and a ruleset protecting
-#      node-v* tags, so that pushing a tag alone can't publish.
-#   3. Publish 0.1.0 by hand, with 2FA, from a clean checkout of the commit node-v0.1.0 will name:
-#        cd node && npm ci && npm test && npm publish --access public
-#      That version has no provenance; every later one, published by this workflow, does.
-#   4. On the package's settings on npmjs.com, add a trusted publisher: GitHub Actions, organization
-#      briefingprotocol, repository brief, workflow node-publish.yml, environment npm (the fields
-#      are case-sensitive).
-#   5. Set the package's publishing access to require 2FA and disallow tokens.
-#   6. Push the tag node-v0.1.0 only after step 4. Pushing it runs this workflow, and its publish
-#      job fails because 0.1.0 is already on npm (before step 4, also for want of a publisher):
-#      that failed run is expected and harmless.
-# From then on, bump node/package.json's version on main, tag node-v<version> and push the tag.
+# npm sets up a trusted publisher only for a package that already exists, so 0.1.0 was published
+# by hand and carries no provenance; it has no node-v0.1.0 tag. Every later version is
+# published by this workflow, with provenance. The trusted publisher on npmjs.com names organization
+# briefingprotocol, repository brief, workflow node-publish.yml and environment npm (the fields are
+# case-sensitive), and allows npm publish. The GitHub environment "npm" has required reviewers, who
+# approve each publish. Also wanted: a ruleset protecting node-v* tags, and the package's
+# publishing access on npm set to require 2FA and disallow tokens.
+#
+# To release: through a pull request to main, bump the version in node/package.json and
+# node/package-lock.json and add it to node/CHANGELOG.md; then tag the commit that landed on main
+# node-v<version> and push the tag.
 on:
   push:
     tags:

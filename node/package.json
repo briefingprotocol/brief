@@ -1,6 +1,6 @@
 {
   "name": "@briefingprotocol/brief",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Send decision briefs from coding agents to a person's phone and wait for the answers.",
   "keywords": [
     "agents",
