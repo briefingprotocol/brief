@@ -18,6 +18,7 @@ import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { proposedName } from "../src/pair-name.ts";
 import { PAIRING_LINK_PREFIX, formatCredential, newBriefId, pairingCodeTag, pairingLink, pairingPayload, parseCredential, sealBrief } from "../src/crypto.ts";
 import { Api } from "../src/api.ts";
 import { sendBrief } from "../src/post.ts";
@@ -235,6 +236,18 @@ Overall note: Merge if CI is green, then watch prod for 10 minutes.
 
 To tell them what you did (optional): brief done ${id} "<what you did>"
 `;
+
+// Whether this machine's own host name is one pairing can propose. Some are not (a hosted macOS
+// runner's is longer than a name may be), and pairing without --name then refuses at the name.
+const HOST_NAME_REFUSAL = /^brief: This computer's host name can't be used: .*Choose a name with --name, for example: brief pair --name studio-mbp\n$/;
+const hostNameUsable = (() => {
+  try {
+    proposedName(undefined);
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 describe("pair", () => {
   test("takes the credential from a pipe, saves it, installs the skill for the user and sends a welcome brief the phone opens", async () => {
@@ -2458,9 +2471,14 @@ describe("pair by QR code", () => {
     // A saved name pairing could not have written is not proposed: the host name is.
     writeConfig({ credential, apiUrl: stub.url, name: "Not Saved By Pairing" });
     const fallback = await pairByCode([], { onLink: (_, child) => void child.kill("SIGINT") });
-    assert.ok(fallback.link, fallback.stderr);
-    assert.notEqual(readLink(fallback.link).name, "Not Saved By Pairing");
-    assert.notEqual(readLink(fallback.link).name, "not saved by pairing");
+    if (hostNameUsable) {
+      assert.ok(fallback.link, fallback.stderr);
+      assert.notEqual(readLink(fallback.link).name, "Not Saved By Pairing");
+      assert.notEqual(readLink(fallback.link).name, "not saved by pairing");
+    } else {
+      assert.equal(fallback.link, undefined);
+      assert.match(fallback.stderr, HOST_NAME_REFUSAL);
+    }
   });
 
   test("refuses before any request, in the spec's order: BRIEFING_TOKEN, the server, the name, then no terminal", async () => {
@@ -2491,7 +2509,8 @@ describe("pair by QR code", () => {
     ]) {
       await refuse(["--name", name], new RegExp(`^brief: That --name can't be used: ${problem}\\.`));
     }
-    await refuse([], /^brief: The user pairs this computer in their own terminal\. Run brief pair in a terminal .*Paste it into the terminal where brief pair is waiting, then press Enter\. What you paste won't show\. .*on a Mac: pbpaste \| brief pair --token\)\.\n$/);
+    // The name is checked before the terminal, so an unusable host name is what refuses here.
+    await refuse([], hostNameUsable ? /^brief: The user pairs this computer in their own terminal\. Run brief pair in a terminal .*Paste it into the terminal where brief pair is waiting, then press Enter\. What you paste won't show\. .*on a Mac: pbpaste \| brief pair --token\)\.\n$/ : HOST_NAME_REFUSAL);
     await refuse(["--token", "--name", "x"], /^brief: --name and --print-link belong to pairing with a code/);
     await refuse(["--token", "--print-link"], /^brief: --name and --print-link belong to pairing with a code/);
     assert.equal(stub.requests.length, before);
