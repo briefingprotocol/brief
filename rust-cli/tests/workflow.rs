@@ -197,6 +197,34 @@ fn the_log_says_why_a_command_failed_without_quoting_its_arguments() {
     assert!(!log.contains("nosuch-command"));
 }
 
+// As the Node CLI does: output to a reader that has gone is lost, and the command still does all
+// its work and exits as it would have.
+#[test]
+fn a_closed_output_pipe_loses_the_output_but_not_the_work() {
+    let scratch = Scratch::new();
+    let closed = || {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        writer
+    };
+    let install = scratch
+        .command(&["install", "--user"])
+        .stdout(closed())
+        .output()
+        .unwrap();
+    assert_eq!(install.status.code(), Some(0), "{install:?}");
+    assert!(install.stderr.is_empty(), "{install:?}");
+    assert!(scratch.home.join(".agents/skills/brief/SKILL.md").is_file());
+    assert!(scratch.home.join(".claude/settings.json").is_file());
+
+    let unknown = scratch
+        .command(&["nosuch-command"])
+        .stderr(closed())
+        .output()
+        .unwrap();
+    assert_eq!(unknown.status.code(), Some(1), "{unknown:?}");
+}
+
 #[test]
 fn a_real_prompt_interrupts_a_timer_but_a_task_notification_leaves_it_running() {
     let scratch = Scratch::new();

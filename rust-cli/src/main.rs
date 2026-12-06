@@ -1,3 +1,32 @@
+// Rust ignores SIGPIPE, so writing to a pipe whose reader has gone fails with EPIPE, and std's print
+// macros panic on that. These shadow them for the whole crate and drop the failed output instead, as
+// the Node CLI does: the command still does its work and exits as it would have. SIGPIPE stays
+// ignored, so a socket write never kills the process.
+macro_rules! print {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = write!(std::io::stdout(), $($arg)*);
+    }};
+}
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+macro_rules! eprint {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = write!(std::io::stderr(), $($arg)*);
+    }};
+}
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 mod api;
 mod commands;
 mod config;

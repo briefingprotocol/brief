@@ -39,7 +39,8 @@ name: rust-cli release
 # workflow rust-cli-release.yml and environment rust-cli-release; then set CRATES_IO_PUBLISH.
 #
 # To release: through a pull request to main, bump the version in rust-cli/Cargo.toml and
-# rust-cli/Cargo.lock, and in rust/Cargo.toml, rust/Cargo.lock and the CLI's dependency on it if
+# rust-cli/Cargo.lock and add it to rust-cli/CHANGELOG.md, and in rust/Cargo.toml,
+# rust/Cargo.lock and the CLI's dependency on it if
 # the core changed since crates.io's version (rust.yml's "crates" stops the pull request
 # otherwise); then tag the commit that landed on main rust-cli-v<version> and push the tag. Main
 # should require branches to be up to date before merging, so a pull request checked against

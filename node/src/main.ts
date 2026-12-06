@@ -7,13 +7,15 @@ import { ApiError, CliError } from "./errors.ts";
 import { COMMAND_HELP, MAIN_HELP } from "./help.ts";
 import { LIMIT_FLAG, promptHook, stopHook } from "./hook.ts";
 import { installForUser, installInRepository } from "./install.ts";
-import { log } from "./log.ts";
+import { log, logTo } from "./log.ts";
+import { writeLogLine } from "./log-file.ts";
 import { CREDENTIAL_AS_ARGUMENT, PHONE_TOKEN_AS_ARGUMENT, pairWithToken } from "./pair.ts";
 import { pairByCode } from "./pair-code.ts";
 import { post } from "./post.ts";
 import { delay } from "./delay.ts";
 import { agentSession, briefOut, heardFromUser } from "./state.ts";
-import { CANCELLED, waitForAnswer } from "./wait.ts";
+import { CANCELLED } from "./wait.ts";
+import { waitInTerminal } from "./terminal-wait.ts";
 import { printable, printableJson } from "./text.ts";
 import { when } from "./when.ts";
 import { checkCancelReason, checkOutcomeText } from "./validate.ts";
@@ -146,7 +148,7 @@ const commands: Record<string, Command> = {
       if (!flags.json) console.log(brief.id);
       const opened = () => console.error(`Waiting for the user to answer ${brief.id}...`);
       try {
-        printWaitResult(await waitForAnswer(api, brief.id, { opened }), Boolean(flags.json));
+        printWaitResult(await waitInTerminal(api, brief.id, { opened }), Boolean(flags.json));
       } finally {
         waited();
       }
@@ -161,7 +163,7 @@ const commands: Record<string, Command> = {
       const api = authedApi();
       const waited = briefOut(agentSession(), true);
       try {
-        printWaitResult(await waitForAnswer(api, briefId(id), { timeoutSeconds: timeout }), Boolean(flags.json));
+        printWaitResult(await waitInTerminal(api, briefId(id), { timeoutSeconds: timeout }), Boolean(flags.json));
       } finally {
         waited();
       }
@@ -352,6 +354,7 @@ function logError(err: unknown, exit: number): void {
 }
 
 const argv = process.argv.slice(2);
+logTo(writeLogLine);
 main(argv).catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`brief: ${message}`);

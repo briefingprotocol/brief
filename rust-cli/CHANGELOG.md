@@ -1,0 +1,27 @@
+# Changelog
+
+What changed in each release of the native `brief` CLI, newest first, in the shape of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 0.1.1 - 2026-12-06
+
+The first release published to crates.io from the repository's GitHub workflow, with crates.io trusted publishing.
+
+### Fixed
+
+- Output sent to a pipe whose reader has already gone, as in `brief list | head -1`, is now dropped, and the command finishes its work and exits as it would have, as the Node CLI does. It used to stop with a "failed printing to stdout" panic and exit 101, sometimes before it had finished: `brief install` could stop before writing the Codex skill and Claude Code's hooks.
+
+## 0.1.0 - 2026-12-06
+
+The first release. Its binaries were built and attested by the repository's GitHub workflow; its crates were published by hand and carry no trusted-publishing record.
+
+### Added
+
+- A native `brief` executable for Linux and macOS, on x86_64 and arm64, that runs without Node.js. It uses the same configuration and relay as the Node CLI and gives the same output.
+- `brief post`, `wait`, `show`, `list`, `done` and `cancel`: send a brief to the person's phone, wait for the answers, read them, report what was done, or withdraw it.
+- `brief when` and `brief delay`: whether Briefing Room can be used here, and the wait before a brief goes.
+- `brief pair`: set up this computer by scanning a QR code with the Briefing Room app or pasting the credential it makes; `--token` reads one from a pipe.
+- `brief install`: the `brief` skill for Claude Code and Codex, and Claude Code's hooks, for the user or, with `--repo`, a repository.
+- `brief --version`: the version and the commit it was built from.
+- End-to-end encryption: briefs, images and answers are encrypted on the computer and the phone, with X-Wing HPKE from the `briefingprotocol` crate, and the server stores only records it cannot decrypt.
+- Release binaries that anyone can rebuild from the tag, with a GitHub attestation of the workflow and tag that built them.
+- Implements version 1.0 of the Briefing Protocol's spec.

@@ -5,11 +5,9 @@ import { join } from "node:path";
 import { CryptoError, parseCredential, type Credential } from "./crypto.ts";
 import { CliError } from "./errors.ts";
 import { isSavedName } from "./pair-name.ts";
+import { DEFAULT_API_URL, TOKEN_VARIABLE, type ApiAddress } from "./server.ts";
 
-export const DEFAULT_API_URL = "https://briefingroom.dev";
-
-// The one variable that configures a cloud environment: the credential alone.
-export const TOKEN_VARIABLE = "BRIEFING_TOKEN";
+export { DEFAULT_API_URL, TOKEN_VARIABLE, type ApiAddress };
 
 // What `brief pair` writes. Nothing else in the file is read. The file is JSON anyone can edit, so
 // no field is trusted to be a string. `name` is the name this computer proposed in its pairing link
@@ -179,14 +177,6 @@ export function readCredential(text: unknown, source?: string): Credential {
       logMessage: `The credential can't be used (${err.refusal}).`,
     });
   }
-}
-
-/** The server's address, and how messages name it: never by its value, which may hold a secret. */
-export interface ApiAddress {
-  url: string;
-  name: string;
-  // Read from the config file, not BRIEFING_API_URL: a fix is to pair again as well as to set the variable.
-  savedInFile?: boolean;
 }
 
 // BRIEFING_API_URL, then the saved address (pair passes none), then the default. A value that is

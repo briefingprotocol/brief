@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { UNKNOWN_STATUS, type Brief, type BriefResponse, type Content, type ListedBrief, type Status } from "./brief.ts";
-import type { ApiAddress } from "./config.ts";
+import type { ApiAddress } from "./server.ts";
 import {
   CONTENT_SPEC,
   CryptoError,

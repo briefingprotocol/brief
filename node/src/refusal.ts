@@ -3,7 +3,7 @@
 // in it can be the server's words to the agent that reads the CLI's output, so none of it is printed
 // or logged (spec/clients.md, An agent-side client). A status or code this file doesn't know gets a sentence that
 // names the status, then says to try again and to tell the user.
-import { DEFAULT_API_URL, TOKEN_VARIABLE, type ApiAddress } from "./config.ts";
+import { DEFAULT_API_URL, TOKEN_VARIABLE, type ApiAddress } from "./server.ts";
 
 /** Who asked and what about, as the sentences need it. */
 export interface Asker {
@@ -213,6 +213,8 @@ export function pairingFailed(step: string, server: ApiAddress, failure: { statu
   const known = failure.code && failure.code !== "unknown" ? ` (${failure.code})` : "";
   return `${step} failed: ${server.name} answered ${failure.status}${known}. ${capital(PAIR_AGAIN)}.`;
 }
+// How to get a credential to paste, in the app.
+export const MAKE_CREDENTIAL = 'tap "Prefer to paste instead?", name this computer, then tap "Make a credential".';
 export const PAIRING_GONE = "The pairing expired or was lost before it could be completed.";
 // A 401 (the entry is for another credential: someone else's scan took it) or 409 already_registered
 // (registered before, and removed or replaced since): the CLI can't tell which.

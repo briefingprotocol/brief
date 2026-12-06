@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setUpLocally } from "./config.ts";
 import { DEFAULT_DELAY_SECONDS, delaySetting, inWords } from "./delay.ts";
-import { log, logSession, type LogFields } from "./log.ts";
+import { log, type LogFields } from "./log.ts";
+import { logSession } from "./log-file.ts";
 import { optedOut } from "./repo.ts";
 import { claimStop, forgetWait, heardFromUser, isBriefingRoomProcess, pruneSessions, readSession, stopProcess, updateSession } from "./state.ts";
 

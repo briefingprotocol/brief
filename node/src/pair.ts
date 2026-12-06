@@ -17,11 +17,11 @@ import { CryptoError, formatCredential, parseCredential, type Credential } from 
 import { ApiError, CliError } from "./errors.ts";
 import { installForPairing } from "./install.ts";
 import { log } from "./log.ts";
-import { whyNotSent as why } from "./refusal.ts";
+import { MAKE_CREDENTIAL, whyNotSent as why } from "./refusal.ts";
 import { truncate } from "./text.ts";
-import { closeWelcome, sendWelcome } from "./welcome.ts";
+import { closeWelcome } from "./terminal-welcome.ts";
+import { sendWelcome } from "./welcome.ts";
 
-export const MAKE_CREDENTIAL = 'tap "Prefer to paste instead?", name this computer, then tap "Make a credential".';
 const PASTE_IN_TERMINAL = "Paste it into the terminal where brief pair is waiting, then press Enter. What you paste won't show.";
 export const HOW_TO_PAIR = `Run brief pair in a terminal and scan its code with the Briefing Room app. To paste instead, ${MAKE_CREDENTIAL} ${PASTE_IN_TERMINAL}`;
 
@@ -75,7 +75,7 @@ export async function pairWithToken(promptPrefix = ""): Promise<void> {
  * both ways of pairing. A credential the server refuses at the welcome brief stays saved and exits 1:
  * a 401 or a 403 after pasting, and only a 401 after a QR code, since the spec gives the diagnosis
  * "it no longer works" to a 401 alone. Any other failure of the welcome brief is a warning. On a
- * terminal it then waits for the answer and records an outcome (welcome.ts), which never fails `pair`.
+ * terminal it then waits for the answer and records an outcome (terminal-welcome.ts), which never fails `pair`.
  *
  * `name` is the name the pairing link proposed, which the person confirmed on the phone: saved beside
  * the credential. Pasting learns no name it can trust, so it saves none, and one saved earlier goes.

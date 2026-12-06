@@ -1,16 +1,13 @@
-// The source checkout reads the pinned module. esbuild embeds those same bytes in the single-file CLI.
-import { readFileSync } from "node:fs";
+// The Rust core's X-Wing, loaded on first use: from the file or the bundle under Node, and in a
+// browser once the page has prepared it (package.json, imports, `#wasm`).
 import * as core from "../../rust/dist/briefingprotocol.mjs";
+import { loadCore } from "#wasm";
 
-declare const BUNDLED_WASM: string;
 let initialized = false;
 
 export function xwing() {
   if (!initialized) {
-    const bytes = typeof BUNDLED_WASM === "string"
-      ? Buffer.from(BUNDLED_WASM, "base64")
-      : readFileSync(new URL("../../rust/dist/briefingprotocol_bg.wasm", import.meta.url));
-    core.initSync({ module: bytes });
+    loadCore(core);
     initialized = true;
   }
   return core;
