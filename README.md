@@ -27,13 +27,15 @@ Early. The specification is at 1.0, the CLI at 0.1.1, and the formats may still 
 
 ## Install
 
-The CLI needs Node.js 22 or later:
+The npm CLI needs Node.js 22 or later:
 
 ```sh
 npm install -g @briefingprotocol/brief
 ```
 
 Then connect it to your Briefing Room inbox. On a computer, run `brief pair` and scan the QR code with the app. In a cloud environment, add the environment in the app, set `BRIEFING_TOKEN` to the credential it shows, as a secret, and add `npm install -g @briefingprotocol/brief && brief install --user` to its setup script. See [`node/README.md`](node/README.md) for the commands, configuration and the local log.
+
+The [native Rust CLI](rust-cli/README.md) also builds from source on Linux and macOS.
 
 ## Teach your agents
 
@@ -51,12 +53,17 @@ Then connect it to your Briefing Room inbox. On a computer, run `brief pair` and
 | [`spec/`](spec) | The protocol's specification: the brief format and its encryption, the relay API, pairing, and what clients must do. |
 | [`node/`](node) | The `brief` CLI, published to npm as [`@briefingprotocol/brief`](https://www.npmjs.com/package/@briefingprotocol/brief). |
 | [`rust/`](rust) | The Rust core, the crate `briefingprotocol`: HPKE with X-Wing, compiled to WebAssembly for the CLI. The module is committed in `rust/dist/` and rebuilt reproducibly in a pinned container. |
+| [`rust-cli/`](rust-cli) | The native `brief` CLI, built with the Rust HPKE core. |
 | [`skills/brief/`](skills/brief) | The `brief` agent skill. |
 | [`skills/`](skills) | Also the prompt for harnesses without skills, and the setup guide for agents. |
 | [`vectors/`](vectors) | Shared test vectors and example briefs: encryption, pairing, what a reader checks of a decrypted brief, and image files. |
 | [`assets/`](assets) | The protocol mark. |
 
-Each implementation's directory has its own manifest, README and tests. Outside its own directory, an implementation reads only `vectors/`, with two exceptions for the Node CLI: it bundles the skill from `skills/brief/` and the committed WebAssembly core from `rust/dist/`.
+Each implementation's directory has its own manifest, README and tests. Both CLI implementations use the shared skill in `skills/brief/` and test against `vectors/`. The Node CLI bundles the committed WebAssembly core, and the native CLI builds against the Rust core directly.
+
+## Code review
+
+Every change that affects cryptography (keys, credentials, pairing, encryption, record formats) gets two independent reviews before it merges: one by Anthropic's best available model and one by OpenAI's. Each medium or high finding is fixed and the fixes are reviewed again, for up to five rounds, until none is left. If one is still open after five rounds, a person decides how to proceed.
 
 ## Contributing
 

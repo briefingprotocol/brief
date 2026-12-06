@@ -36,6 +36,67 @@ jobs:
       # The committed wasm in dist/, as Node loads it, against the shared X-Wing vectors.
       - run: node scripts/check-node.mjs
 
+  cli:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.92.0 --profile minimal
+      - run: cargo +1.92.0 test --locked
+        working-directory: rust-cli
+      - run: cargo +1.92.0 build --locked
+        working-directory: rust-cli
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+      - run: npm ci && npm run build
+        working-directory: node
+      - run: node --test rust-cli/tests/interop.mjs
+
+  cli-release-build:
+    # The release build of rust-cli-release.yml, once per target, so it keeps working between
+    # releases; the release itself also builds each twice and compares.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rust-cli/scripts/build-release.sh --out-dir dist "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      - run: dist/brief-"$TARGET" --version | grep -F "($(git rev-parse HEAD))"
+        env:
+          TARGET: ${{ matrix.target }}
+
+  crates:
+    # What rust-cli-release.yml publishes to crates.io, packaged and tested, so it keeps packaging
+    # between releases. --release stops a pull request that changes the core under a version
+    # crates.io already has: caught at the tag instead, the GitHub release would go ahead and that
+    # version could never reach crates.io.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.92.0 --profile minimal
+      - run: rust-cli/scripts/package-crates.sh --release
+
   wasm:
     # The committed dist/ must be exactly what the pinned Linux builder makes of these sources.
     runs-on: ubuntu-latest
@@ -60,3 +121,5 @@ jobs:
       - run: cargo install --locked --version 0.23.0 cargo-audit
       - run: cargo audit
         working-directory: rust
+      - run: cargo audit
+        working-directory: rust-cli

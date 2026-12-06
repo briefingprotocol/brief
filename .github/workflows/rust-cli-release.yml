@@ -1,0 +1,262 @@
+name: rust-cli release
+
+# Releases the native brief CLI when a tag such as rust-cli-v0.1.0 is pushed: builds its binaries
+# with rust-cli/scripts/build-release.sh, attests where each was built (a GitHub artifact
+# attestation, signed by Sigstore) and attaches them and SHA256SUMS to a GitHub release of the tag.
+# Then, only once the repository variable CRATES_IO_PUBLISH is "true", it publishes the CLI to
+# crates.io as briefingprotocol-cli, and its HPKE core rust/ as briefingprotocol when crates.io does
+# not have that version yet.
+#
+# "check" checks the tag. The build jobs build each binary twice and stop if the two differ; they
+# hold no OIDC token, because a build runs every dependency's build script. "release" waits for
+# them, then attests and releases the binaries they made, running no code from the build.
+#
+# The Linux binaries are reproducible: anyone running the script on the tagged commit gets the same
+# bytes, wherever and whenever (rust-cli/README.md says how to check). The macOS ones are not
+# outside a runner with the same Xcode, which the release notes record; their attestation is what
+# vouches for them.
+#
+# "release" runs in the GitHub environment "rust-cli-release", which has required reviewers, who
+# approve each release; create it with them in the repository's settings before the first tag,
+# because GitHub creates a missing environment without any. Under its "Deployment branches and
+# tags", choose "Selected branches and tags" and add only a rule of ref type Tag for rust-cli-v*:
+# crates.io's trusted publisher checks the repository, the workflow file and the environment but not
+# the ref, so without it a branch whose copy of this workflow drops "check" could publish, gated by
+# the reviewers alone. Also required before the crates.io setup: a tag ruleset (Settings, Rules,
+# Rulesets, New tag ruleset, Active) targeting rust-cli-v* with "Restrict creations", "Restrict
+# updates" and "Restrict deletions", and only the maintainers on its bypass list. The environment's
+# rule matches only the tag's name and a tag runs the copy of this workflow at the tagged commit, so
+# without the ruleset anyone who can push could tag a commit whose copy drops "check".
+#
+# "crates" packages both crates and tests the CLI's from its .crate, without a token.
+# "crates-publish" waits for it and "release", then publishes with crates.io trusted publishing:
+# rust-lang/crates-io-auth-action exchanges the job's OIDC token for a crates.io token that expires
+# in 30 minutes, and cargo publish --no-verify packages the same sources again and uploads them
+# without compiling anything. It runs in "rust-cli-release" too, so its reviewers approve it as well,
+# after the GitHub release. To turn it on: crates.io sets up a trusted publisher only for a crate
+# that exists, so publish briefingprotocol-cli once by hand (briefingprotocol exists); then give
+# each crate a trusted publisher on crates.io naming owner briefingprotocol, repository brief,
+# workflow rust-cli-release.yml and environment rust-cli-release; then set CRATES_IO_PUBLISH.
+#
+# To release: through a pull request to main, bump the version in rust-cli/Cargo.toml and
+# rust-cli/Cargo.lock, and in rust/Cargo.toml, rust/Cargo.lock and the CLI's dependency on it if
+# the core changed since crates.io's version (rust.yml's "crates" stops the pull request
+# otherwise); then tag the commit that landed on main rust-cli-v<version> and push the tag. Main
+# should require branches to be up to date before merging, so a pull request checked against
+# crates.io before a core publish runs "crates" again after it.
+on:
+  push:
+    tags:
+      - "rust-cli-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The full history, to check the tagged commit is on main.
+          fetch-depth: 0
+      - name: Check the tagged commit is on main
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "The tag $GITHUB_REF_NAME names a commit that is not on main." >&2
+            exit 1
+          fi
+      - name: Check the tag matches the crate version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' rust-cli/Cargo.toml | head -n 1)
+          if [ "$GITHUB_REF_NAME" != "rust-cli-v$version" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match rust-cli/Cargo.toml's version $version." >&2
+            exit 1
+          fi
+
+  linux:
+    needs: check
+    # Each architecture on its own runner: emulated, a build makes the same bytes but takes far longer.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build twice and compare
+        run: |
+          rust-cli/scripts/build-release.sh --out-dir "$RUNNER_TEMP/first" "$TARGET"
+          rust-cli/scripts/build-release.sh --out-dir dist "$TARGET"
+          cmp "$RUNNER_TEMP/first/brief-$TARGET" "dist/brief-$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      - name: Check the binary names this commit
+        run: |
+          version=${GITHUB_REF_NAME#rust-cli-v}
+          test "$("dist/brief-$TARGET" --version)" = "$version ($GITHUB_SHA)"
+        env:
+          TARGET: ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brief-${{ matrix.target }}
+          path: dist/brief-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    needs: check
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.92.0 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
+      # The script builds in a new temporary directory each time, so this also checks the checkout's
+      # path does not reach the binaries.
+      - name: Build twice and compare
+        run: |
+          rust-cli/scripts/build-release.sh --out-dir "$RUNNER_TEMP/first" aarch64-apple-darwin x86_64-apple-darwin
+          rust-cli/scripts/build-release.sh --out-dir dist aarch64-apple-darwin x86_64-apple-darwin
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cmp "$RUNNER_TEMP/first/brief-$target" "dist/brief-$target"
+          done
+      - name: Check the binary names this commit
+        run: test "$(dist/brief-aarch64-apple-darwin --version)" = "${GITHUB_REF_NAME#rust-cli-v} ($GITHUB_SHA)"
+      # What a rebuild of the macOS binaries would have to match.
+      - name: Record the toolchain
+        run: |
+          {
+            echo "macOS binaries built on $(sw_vers -productName) $(sw_vers -productVersion) with $(xcodebuild -version | tr '\n' ' ')"
+            echo "and $(rustc +1.92.0 --version)."
+          } > dist/macos-toolchain.txt
+          cat dist/macos-toolchain.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: brief-macos
+          path: |
+            dist/brief-aarch64-apple-darwin
+            dist/brief-x86_64-apple-darwin
+            dist/macos-toolchain.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Its reviewers approve each release before anything is signed or published.
+    environment: rust-cli-release
+    permissions:
+      contents: write # to create the release
+      id-token: write # for the Sigstore certificate that signs the attestation
+      attestations: write # to store the attestation
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: brief-*
+          path: dist
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: dist
+        run: |
+          set -- brief-*
+          if [ "$#" -ne 4 ]; then
+            echo "Expected four binaries from the build jobs, found: $*" >&2
+            exit 1
+          fi
+          sha256sum brief-* > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          # One attestation names all four binaries; gh attestation verify finds it by any of them.
+          subject-path: dist/brief-*
+      - name: Create the release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "Verify a binary with the GitHub CLI, logged in:"
+            echo
+            echo '```sh'
+            echo "gh attestation verify <binary> --repo $GITHUB_REPOSITORY \\"
+            echo "  --signer-workflow $GITHUB_REPOSITORY/.github/workflows/rust-cli-release.yml \\"
+            echo "  --source-ref $GITHUB_REF"
+            echo '```'
+            echo
+            echo "The Linux binaries can be rebuilt byte for byte from the tagged commit: see rust-cli/README.md."
+            echo
+            cat macos-toolchain.txt
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "brief CLI ${GITHUB_REF_NAME#rust-cli-v}" \
+            --notes-file notes.md brief-* SHA256SUMS
+
+  crates:
+    needs: check
+    # Off until the trusted publishers exist; see the header.
+    if: vars.CRATES_IO_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.92.0 --profile minimal
+      - run: rust-cli/scripts/package-crates.sh --release
+
+  crates-publish:
+    needs: [release, crates]
+    if: vars.CRATES_IO_PUBLISH == 'true'
+    # Trusted publishing takes the OIDC token of a GitHub-hosted runner.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The trusted publishers on crates.io name this environment; its reviewers approve each publish.
+    environment: rust-cli-release
+    permissions:
+      contents: read
+      id-token: write # for the OIDC token crates.io exchanges for a short-lived publish token
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # The toolchains before the token, which expires in 30 minutes: rustup installs rust/'s, from
+      # its rust-toolchain.toml, on its first cargo command.
+      - run: rustup toolchain install 1.92.0 --profile minimal
+      - run: cargo --version
+        working-directory: rust
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      # --no-verify: "crates" built and tested these sources, and nothing is compiled while the token
+      # is here. The core is skipped when crates.io has its version: "crates" checked it holds these
+      # same sources, or an earlier attempt of this job published it.
+      - name: Publish the core
+        working-directory: rust
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if curl -sSf -A "briefingprotocol release (https://github.com/briefingprotocol/brief)" \
+              https://index.crates.io/br/ie/briefingprotocol |
+              jq -e --arg version "$version" 'select(.vers == $version)' > /dev/null; then
+            echo "crates.io has briefingprotocol $version already."
+          else
+            cargo publish --locked --no-verify
+          fi
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+      # cargo publish waits until the core is in the index, so the CLI's dependency on it resolves.
+      - name: Publish the CLI
+        working-directory: rust-cli
+        run: cargo +1.92.0 publish --locked --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

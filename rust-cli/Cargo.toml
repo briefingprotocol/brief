@@ -1,0 +1,56 @@
+[package]
+name = "briefingprotocol-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "The Briefing Protocol's native command-line client"
+license = "Apache-2.0"
+repository = "https://github.com/briefingprotocol/brief"
+homepage = "https://github.com/briefingprotocol/brief/tree/main/rust-cli"
+readme = "README.md"
+keywords = ["briefing", "agents", "cli", "post-quantum", "encryption"]
+categories = ["command-line-utilities", "cryptography"]
+# skills, vectors and LICENSE are symlinks into the repository, which cargo package flattens into
+# files, so the crate carries the skill `brief install` embeds and the vectors its tests read.
+include = [
+  "/src/**",
+  "/tests/workflow.rs",
+  "/build.rs",
+  "/Cargo.toml",
+  "/Cargo.lock",
+  "/README.md",
+  "/LICENSE",
+  "/skills/brief/*.md",
+  "/vectors/crypto/*.json",
+  "/vectors/validation/**",
+]
+
+[[bin]]
+name = "brief"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+base64 = "0.22"
+briefingprotocol = { path = "../rust", version = "=0.1.0" }
+getrandom = "0.4"
+hex = "0.4"
+hkdf = "0.13"
+hmac = { version = "0.13", features = ["zeroize"] }
+imagesize = { version = "0.15", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+kamadak-exif = "0.6"
+libc = "0.2"
+qrcode = { version = "0.14", default-features = false }
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = { version = "0.11", features = ["zeroize"] }
+signal-hook = "0.4"
+subtle = "2.6"
+tempfile = "3"
+time = { version = "0.3.47", features = ["formatting", "macros", "parsing"] }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
+unicode-general-category = "1"
+url = "2"
+zeroize = { version = "1", features = ["derive"] }
