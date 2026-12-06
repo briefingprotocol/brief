@@ -12,7 +12,7 @@ export class CliError extends Error {
   // The event was already logged where it happened, so main logs nothing more.
   readonly logged: boolean;
   // The failure of the last poll when a wait gave up on an unreachable server, for a caller that
-  // words that ending for the person instead of the agent (welcome.ts).
+  // words that ending for the person instead of the agent (terminal-welcome.ts, whyFailed).
   readonly lastFailure: ApiError | undefined;
   constructor(message: string, options: { exitCode?: number; logMessage?: string; logged?: boolean; lastFailure?: ApiError } = {}) {
     super(message);

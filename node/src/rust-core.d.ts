@@ -1,4 +1,5 @@
 declare module "*rust/dist/briefingprotocol.mjs" {
+  export default function init(input?: { module_or_path: Uint8Array | URL }): Promise<unknown>;
   export function initSync(input: { module: Uint8Array }): unknown;
   export function check_public_key(bytes: Uint8Array): boolean;
   export function xwing_public_key(seed: Uint8Array): Uint8Array;

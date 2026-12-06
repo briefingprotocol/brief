@@ -13,7 +13,7 @@ brief --help
 
 Or from a clone, in this directory: `cargo install --locked --path .`
 
-Run `brief pair` in your terminal to scan a code or paste a credential from the app. In a cloud environment, set `BRIEFING_TOKEN` to the environment credential. The remaining commands and configuration are described in `brief --help` and `brief <command> --help`. Set `BRIEFING_API_URL` when working with a development relay. The native CLI is versioned on its own, so `brief --version` prints its version, not the Node CLI's.
+Run `brief pair` in your terminal to scan a code or paste a credential from the app. In a cloud environment, set `BRIEFING_TOKEN` to the environment credential. The remaining commands and configuration are described in `brief --help` and `brief <command> --help`. Set `BRIEFING_API_URL` when working with a development relay. The native CLI is versioned on its own, so `brief --version` prints its version, not the Node CLI's. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Verify
 

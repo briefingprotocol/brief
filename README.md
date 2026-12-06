@@ -61,6 +61,17 @@ The [native Rust CLI](rust-cli/README.md) also builds from source on Linux and m
 
 Each implementation's directory has its own manifest, README and tests. Both CLI implementations use the shared skill in `skills/brief/` and test against `vectors/`. The Node CLI bundles the committed WebAssembly core, and the native CLI builds against the Rust core directly.
 
+## Releases
+
+Releases are published only by this repository's GitHub workflows, through npm's and crates.io's trusted publishing: a maintainer approves each one, and no long-lived publish token is involved. Each package's 0.1.0, and the placeholder versions before it that reserved the names, were published by hand, because a registry sets up trusted publishing only for a package that already exists. The native CLI's release binaries also carry a GitHub attestation of the workflow that built them, and its Linux binaries can be rebuilt byte for byte ([rust-cli/README.md](rust-cli/README.md#release-binaries)).
+
+Trusted publishing shows which workflow and commit a release came from. It does not show that the code is safe for you. In a secure environment, pin the exact version you have audited, yourself or with your agents, and move to a newer one only after auditing that too:
+
+```sh
+npm install -g @briefingprotocol/brief@<version>
+cargo install --locked briefingprotocol-cli --version <version>
+```
+
 ## Code review
 
 Every change that affects cryptography (keys, credentials, pairing, encryption, record formats) gets two independent reviews before it merges: one by Anthropic's best available model and one by OpenAI's. Each medium or high finding is fixed and the fixes are reviewed again, for up to five rounds, until none is left. If one is still open after five rounds, a person decides how to proceed.

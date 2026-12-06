@@ -25,6 +25,16 @@
   "bin": {
     "brief": "dist/brief.mjs"
   },
+  "imports": {
+    "#crypto": {
+      "browser": "./src/runtime/browser-crypto.ts",
+      "default": "./src/runtime/node-crypto.ts"
+    },
+    "#wasm": {
+      "browser": "./src/runtime/browser-wasm.ts",
+      "default": "./src/runtime/node-wasm.ts"
+    }
+  },
   "files": [
     "dist/brief.mjs",
     "dist/THIRD_PARTY_NOTICES.md"
@@ -38,14 +48,18 @@
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
     "prepack": "npm run build",
-    "test": "npm run build && node --test --test-reporter=spec test/*.test.ts",
+    "test": "npm run build && node --test --test-reporter=spec test/*.test.ts && npm run test:browser",
+    "test:browser": "node --conditions=browser --import ./test/browser-env.ts --test --test-reporter=spec test/crypto.test.ts",
     "vectors": "node scripts/crypto-vectors.ts",
     "vectors:pairing": "node scripts/pairing-vectors.ts",
     "vectors:linking": "node scripts/linking-vectors.ts",
     "cases:validation": "node scripts/validation-cases.ts"
   },
   "devDependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "@types/node": "^22.20.7",
+    "buffer": "6.0.3",
     "esbuild": "^0.28.2",
     "image-size": "2.2.0",
     "jsqr": "1.4.0",

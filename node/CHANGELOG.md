@@ -2,6 +2,12 @@
 
 What changed in each release of the `brief` CLI, newest first, in the shape of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- The pairing, sending and waiting code no longer depends on a terminal, the filesystem or `node:crypto`, so it can run in a web browser. Under the `browser` import condition, `node:crypto` is replaced by a shim on `@noble/hashes` and `@noble/ciphers`, and the crypto vectors are run again against it (`npm run test:browser`). The CLI itself is unchanged: it still uses `node:crypto`, and the browser libraries are dev dependencies, not in the bundle.
+
 ## 0.1.1 - 2026-12-04
 
 No change to the CLI. The first release published from the repository's GitHub workflow, with npm provenance.

@@ -1,7 +1,8 @@
 // End-to-end encryption as spec/format.md defines it (Keys, Ids, The credential, Records), and
 // what an environment does with it. Pure functions: no files, no network, no clock. What only a
 // device can do (anything that needs the inbox root) is in crypto-device.ts, which the CLI never
-// imports, so the bundle carries no code that handles a root.
+// imports, so the bundle carries no code that handles a root. `#crypto` is node:crypto, or in a
+// browser build the same functions on @noble (runtime/browser-crypto.ts).
 import {
   createCipheriv,
   createDecipheriv,
@@ -11,7 +12,7 @@ import {
   randomBytes,
   randomInt,
   timingSafeEqual,
-} from "node:crypto";
+} from "#crypto";
 import { xwing } from "./xwing.ts";
 // plaintext.ts imports this module too: neither uses the other's bindings until a function runs.
 import { TEXT, textProblem } from "./plaintext.ts";
@@ -251,9 +252,13 @@ export function holdToCap(record: Uint8Array, type: RecordType): void {
 // Answers name the brief record they answer, outcomes the answer record they follow.
 const NAMES_A_HASH: ReadonlySet<RecordType> = new Set(["answer", "outcome"]);
 
+export function sha256(bytes: Uint8Array): Buffer {
+  return createHash("sha256").update(bytes).digest();
+}
+
 /** SHA-256 of a whole record, exactly as stored: what an answer, an outcome and an image entry name. */
 export function recordHash(record: Uint8Array): Buffer {
-  return createHash("sha256").update(record).digest();
+  return sha256(record);
 }
 
 function recordHeader(type: RecordType, keyId: string, briefId: string): Buffer {
