@@ -1,0 +1,196 @@
+name: ci
+
+# A pull request runs the Linux checks that catch nearly every break, in a few runner-minutes: the
+# Node tests on Node 22 and 24, the Rust core's tests, the native CLI's tests with the interop test,
+# the committed wasm and the crates.io packaging. "checks" waits for them and is the one check the ruleset on main requires;
+# it runs on every pull request, whatever it touches, because a required check that never ran would
+# block a pull request that changes only the spec or a README.
+#
+# A push to main runs the full suite: the same jobs, also on macOS (and Node 26 and Linux arm for
+# the Node tests), plus both release builds and the audit. What only they
+# catch is caught after the merge, before any release: node-publish.yml and rust-cli-release.yml
+# refuse a tag on a commit whose run of this workflow on main did not succeed.
+#
+# The weekly schedule runs only the audit, because advisories arrive without a push.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The bundle runs on Node 22.0 and later. The tests run the TypeScript sources with Node's
+        # type stripping and act as the phone with ML-DSA-87 keys, which need 22.20 or later; "22"
+        # resolves to the newest 22.x.
+        os: [ubuntu-latest]
+        node-version: ["22", "24"]
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest","node-version":"26"},{"os":"ubuntu-24.04-arm","node-version":"24"},{"os":"macos-latest","node-version":"24"}]' || '[]') }}
+    defaults:
+      run:
+        working-directory: node
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: node/package-lock.json
+      - run: npm ci
+      # Builds (type-check and bundle), then runs every test.
+      - run: npm test
+
+  core:
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # rust-toolchain.toml pins the toolchain; rustup installs it on the first cargo command.
+      - run: cargo test --locked
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+      # The committed wasm in dist/, as Node loads it, against the shared X-Wing vectors.
+      - run: node scripts/check-node.mjs
+
+  cli:
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.92.0 --profile minimal
+      - run: cargo +1.92.0 test --locked
+        working-directory: rust-cli
+      - run: cargo +1.92.0 build --locked
+        working-directory: rust-cli
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "24"
+      - run: npm ci && npm run build
+        working-directory: node
+      - run: node --test rust-cli/tests/interop.mjs
+
+  wasm:
+    # The committed dist/ must be exactly what the pinned Linux builder makes of these sources.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: ./scripts/build-linux.sh --check
+
+  checks:
+    # The one required check. always(), so that a failed, cancelled or skipped job fails it rather
+    # than skipping it, which the ruleset would count as passing.
+    if: always() && github.event_name == 'pull_request'
+    needs: [node, core, cli, wasm, crates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$NEEDS")
+          if [ -n "$failed" ]; then
+            echo "Not every check succeeded:" >&2
+            echo "$failed" >&2
+            exit 1
+          fi
+
+  cli-release-build:
+    # The release build of rust-cli-release.yml, once per target, so it keeps working between
+    # releases; the release itself also builds each twice and compares.
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rust-cli/scripts/build-release.sh --out-dir dist "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      - run: dist/brief-"$TARGET" --version | grep -F "($(git rev-parse HEAD))"
+        env:
+          TARGET: ${{ matrix.target }}
+
+  crates:
+    # What rust-cli-release.yml publishes to crates.io, packaged and tested, so it keeps packaging
+    # between releases. --release stops a pull request that changes the core under a version
+    # crates.io already has: caught at the tag instead, the GitHub release would go ahead and that
+    # version could never reach crates.io. It runs on pull requests too because that mistake is
+    # cheap to catch here and costs a second pull request once it is on main.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.92.0 --profile minimal
+      - run: rust-cli/scripts/package-crates.sh --release
+
+  audit:
+    # An advisory can be published against a crate that is already locked, so the two audit steps may
+    # fail on a push to main without failing the job: a new advisory does not turn main red and hold
+    # up a release, and its findings show in the step's log. On the weekly schedule they may not, so
+    # a new advisory turns that run red, and GitHub sends its notice of a failed scheduled run. A
+    # yanked crate is a warning, which does not fail cargo audit. The install step may never fail,
+    # so a missing cargo-audit still fails the job.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # Installed outside rust/, with the runner's stable toolchain rather than the pinned one.
+      - run: cargo install --locked --version 0.23.0 cargo-audit
+      - run: cargo audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
+        working-directory: rust
+      - run: cargo audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
+        working-directory: rust-cli

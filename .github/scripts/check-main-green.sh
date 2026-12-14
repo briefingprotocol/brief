@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Stops a release of a commit that is not on main, or whose ci.yml run on main did not succeed. A
+# pull request runs only the Linux checks; macOS, Linux arm, the release builds and the crates.io
+# packaging run once the commit is on main, so a release waits for them.
+#
+# Run from a checkout with the full history, with GH_TOKEN set to a token that can read the
+# repository's Actions runs (actions: read). On a workflow_dispatch, a dry run, it warns instead of
+# failing, so a dry run of a branch still goes on to build.
+set -euo pipefail
+
+refused=no
+refuse() {
+  refused=yes
+  if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+    echo "::warning::A release of this commit would be refused: $*"
+  else
+    echo "::error::$*"
+    exit 1
+  fi
+}
+
+git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+git merge-base --is-ancestor HEAD origin/main ||
+  refuse "$GITHUB_REF_NAME names $GITHUB_SHA, which is not on main."
+
+# The newest run for this commit from a push to main; a re-run updates that run's conclusion.
+# Only the commit a push ends on gets a run, so tag that one.
+check_ci() {
+  local run status conclusion url
+  run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&per_page=1" \
+    --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion) \(.html_url)"') ||
+    { refuse "Could not read ci.yml's runs."; return; }
+  [[ -n $run ]] ||
+    { refuse "ci.yml has no run from a push to main for $GITHUB_SHA. Tag the commit a push to main ended on."; return; }
+  read -r status conclusion url <<<"$run"
+  [[ $status == completed ]] ||
+    { refuse "ci.yml's run on main for $GITHUB_SHA is $status: $url. Re-run this workflow once it succeeds."; return; }
+  [[ $conclusion == success ]] ||
+    refuse "ci.yml's run on main for $GITHUB_SHA ended $conclusion: $url"
+}
+check_ci
+[[ $refused == yes ]] || echo "$GITHUB_SHA is on main and its ci.yml run there succeeded."

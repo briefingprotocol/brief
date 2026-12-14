@@ -12,8 +12,8 @@
 # With --release, it also stops if crates.io already has the core's version with other sources than
 # these, because the CLI from crates.io would then build with other code than its binaries: bump
 # the version in rust/Cargo.toml. The release publishes the core only when crates.io lacks it.
-# rust.yml runs it with --release on every pull request, which stops such a change before a tag can
-# release it.
+# ci.yml runs it with --release on every pull request and every push to main, which stops such a
+# change before a tag can release it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 

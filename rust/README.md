@@ -35,7 +35,7 @@ initSync({ module });
 const publicKey = xwing_public_key(new Uint8Array(32)); // Public example seed.
 ```
 
-For a native-host build comparison, install the matching wasm-bindgen CLI, build to a temporary directory, and compare manifests. On the tested macOS host the wasm digest differs from Linux. Both hosts produced the same loader. The Linux Node matrix uses the committed bytes for all four runs.
+For a native-host build comparison, install the matching wasm-bindgen CLI, build to a temporary directory, and compare manifests. On the tested macOS host the wasm digest differs from Linux. Both hosts produced the same loader. Every Linux run of the Node tests in CI uses the committed bytes.
 
 ```sh
 cargo +stable install --locked --version 0.2.130 wasm-bindgen-cli
