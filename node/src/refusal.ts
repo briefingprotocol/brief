@@ -123,7 +123,7 @@ const SENTENCES: Record<string, Sentence> = {
   "413 quota_exceeded": ({ imageBytes }) =>
     imageBytes
       ? undefined
-      : "This brief's images would go over this inbox's limit for image uploads over the last 30 days, so the brief wasn't posted. " +
+      : "This brief's images would go over the image upload allowance the server sets for this inbox, so the brief wasn't posted. " +
         "Post it again without images, or tell the user.",
   // A wait polls through these like any 4xx but 401, 403 and 404, so each is a Said: no step while it retries.
   // An image's bytes may be refused by a server, or the platform in front of it, that takes smaller

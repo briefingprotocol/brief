@@ -111,6 +111,13 @@ jobs:
       - run: ./scripts/build-linux.sh --check
 
   audit:
+    # An advisory can be published against a crate that is already locked, so the two audit steps may
+    # fail on a push or a pull request without failing the job, a required check: a new advisory never
+    # blocks main or an unrelated pull request, and its findings show in the step's log. On the weekly
+    # schedule they may not, so a new advisory turns that run red, and GitHub sends its notice of a
+    # failed scheduled run. That run, not a pull request's, is where a vulnerable dependency shows. A yanked crate is a warning,
+    # which does not fail cargo audit. The install step may never fail, so a missing cargo-audit still
+    # fails the job.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -120,6 +127,8 @@ jobs:
       # Installed outside rust/, with the runner's stable toolchain rather than the pinned one.
       - run: cargo install --locked --version 0.23.0 cargo-audit
       - run: cargo audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
         working-directory: rust
       - run: cargo audit
+        continue-on-error: ${{ github.event_name != 'schedule' }}
         working-directory: rust-cli

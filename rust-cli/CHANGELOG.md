@@ -2,6 +2,15 @@
 
 What changed in each release of the native `brief` CLI, newest first, in the shape of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
+- The refusal for a brief whose images would go over the inbox's image upload allowance (`413 quota_exceeded`) no longer names a 30-day window: the server sets the allowance and its window.
+- Updated the locked `serde_json` from 1.0.154 to 1.0.157, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+- Updated the locked `serde`, `serde_core` and `serde_derive` from 1.0.229, which crates.io has yanked, to 1.0.230.
+
 ## 0.1.1 - 2026-12-06
 
 The first release published to crates.io from the repository's GitHub workflow, with crates.io trusted publishing.

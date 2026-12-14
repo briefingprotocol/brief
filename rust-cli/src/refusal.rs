@@ -180,7 +180,7 @@ pub fn http(
             )
         }
         (413, Some("quota_exceeded")) if !about.image => said(
-            "This brief's images would go over this inbox's limit for image uploads over the last 30 days, so the brief wasn't posted.",
+            "This brief's images would go over the image upload allowance the server sets for this inbox, so the brief wasn't posted.",
             "Post it again without images, or tell the user.",
             status,
         ),
