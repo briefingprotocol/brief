@@ -134,7 +134,7 @@ it and its images, and prints the id it made for it.
 Image paths are relative to the JSON file (the working directory for stdin):
 PNG, JPEG, WebP or GIF, up to 10 MB and 50,000,000 pixels, judged from the file
 itself whatever its name says. The CLI encrypts and uploads them. Each inbox can
-upload up to 100 MiB of images in any 30 days. Markdown supports
+upload images up to an allowance its server sets. Markdown supports
 paragraphs, bold, italic, inline code, links, lists and fenced code blocks only.
 Do not add a "Something else" option: the app adds one.`,
 

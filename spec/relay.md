@@ -79,6 +79,7 @@ What the server keeps in the clear about a brief, and all that `GET /briefs/:id`
 | `GET /environments` | `200 { "environments": [{ "id", "keyId", "name", "nameTag", "createdAt", "lastSeenAt" }] }`, oldest first. `lastSeenAt` is `null` until the token is first used; it is set on that first use, and after that the server writes it at most once a minute, so it can be up to a minute behind. Removed and replaced environments are not listed. |
 | `POST /environments` `{ "keyId", "name", "nameTag", "tokenHash" }`, and optionally `"replaces"` | `201 { "id", "keyId", "name", "nameTag", "createdAt", "lastSeenAt": null }`. Registers an environment the app has made a credential for. No token is returned, since the server never has one. See below. |
 | `DELETE /environments/:id` | `204`. The environment's token stops working at once. Its briefs stay in the inbox and keep its key id, name and name tag. One that isn't listed, removed already or never this inbox's, is `404 not_found`. |
+| `GET /poll` | `200` with change markers for the caller’s inbox, described below. |
 | `GET /briefs` | `200 { "briefs": [Meta], "waiting": n }`, newest first: the 500 waiting briefs that have waited longest, plus the 100 newest of the rest, read at one moment, and `waiting`, how many briefs are waiting in all. No records. The app puts the waiting ones on its pile and the rest in History, and fetches each record it does not already hold, but the answer and the outcome of a brief of a newer spec version ([An app older than a brief](clients.md#a-brief-of-a-newer-spec-version)). See below. |
 | `POST /briefs/:id/answer` | Body is an answer record. `200 Meta`, `409 already_answered`, `409 cancelled` when the agent has withdrawn the brief, or `426 upgrade_required` when the request's `Briefing-Protocol-Spec` is lower than the brief's `spec`. Exactly the bytes of the answer already stored return `200 Meta` unchanged, so the app can retry a request whose reply it lost; any other bytes once an answer exists are `409 already_answered`. |
 
@@ -87,6 +88,10 @@ What the server keeps in the clear about a brief, and all that `GET /briefs/:id`
 - It takes no token and ignores one, and this spec's clients send it with no body.
 - **A server may admit only some callers**, by rules of its own that this spec does not define. For them it may ask more of this one request: a header or a JSON body, of a form and size the server defines, never `Authorization` and never a header whose name starts `Briefing-Protocol-`, which this spec keeps for its own. What it asks for is its own, so it is not an unknown field ([Errors](#errors)). A request it does not admit, one that lacks or fails what it asks included, is `403 not_admitted` and creates nothing.
 - Admission is asked only when an inbox is created. Linking a device adds it to an inbox that exists and creates none ([Linking](pairing.md#linking)), so it is never refused `not_admitted`.
+
+**`GET /poll`** returns a JSON object with three required fields, `briefs`, `environments` and `devices`. Each is an opaque string or `null`. A relay may add fields. A client ignores fields it does not know.
+
+A marker changes when its collection changes in this inbox. This covers stored briefs, answers, cancellations, pick-ups and outcomes (including replacements), environment registration, replacement and removal, and device linking, naming and removal. Activity times such as `lastSeenAt` and push registration are excluded. A marker can also change when the visible result stays the same. A relay must not reuse a marker after an intervening change, even if writes overlap. A null marker can cover existing data. The [example](../vectors/relay/poll.json) shows an initial response.
 
 `GET /briefs` in full:
 

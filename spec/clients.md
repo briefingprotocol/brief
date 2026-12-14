@@ -95,6 +95,10 @@ Each option chosen is printed as its id in brackets, then its label: `[o2] Leave
 
 Below, "the app" and "the phone" are any answering client: an app a person answers briefs in, on any device of the inbox.
 
+### Checking for changes
+
+An answering client may use [`GET /poll`](relay.md#phone) before refreshing an inbox. Compare each marker only for equality within that inbox. On the first check, fetch the collection even if the marker is null. Remember the marker read **before** fetching the collection only after the refresh succeeds. A failed or incomplete read still needs retrying. Discard markers when switching inboxes or losing the corresponding local data. If the poll is unavailable or unreadable, use the ordinary reads. All record checks still apply.
+
 ### Creating an inbox
 
 The app creates an inbox with `POST /inboxes` on its first launch on a device, and when the person starts a new one. A `403 not_admitted` means this server does not accept a new inbox from this app ([Phone](relay.md#phone)): the app says so in its own words, never in the server's `message` ([Errors](relay.md#errors)), and does not send the same request again expecting another answer. A device that holds an inbox is not affected, and one refused can still be linked into an inbox that exists, which creates none ([Linking](pairing.md#linking)).

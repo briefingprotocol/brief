@@ -2,6 +2,13 @@
 
 What changed in each release of the native `brief` CLI, newest first, in the shape of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
+- Updated the locked `serde_json` from 1.0.154 to 1.0.157, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
 ## 0.1.1 - 2026-12-06
 
 The first release published to crates.io from the repository's GitHub workflow, with crates.io trusted publishing.

@@ -111,6 +111,9 @@ jobs:
       - run: ./scripts/build-linux.sh --check
 
   audit:
+    # Advisories appear on their own schedule, so the two audit steps are allowed to fail: the findings
+    # show in their logs, and the job, a required check, still reports success. The install step is not,
+    # so a missing cargo-audit still fails.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -120,6 +123,8 @@ jobs:
       # Installed outside rust/, with the runner's stable toolchain rather than the pinned one.
       - run: cargo install --locked --version 0.23.0 cargo-audit
       - run: cargo audit
+        continue-on-error: true
         working-directory: rust
       - run: cargo audit
+        continue-on-error: true
         working-directory: rust-cli
