@@ -790,7 +790,7 @@ describe("post", () => {
       assert.equal(result.code, 1, result.stderr);
       assert.match(
         result.stderr,
-        /This brief's images would go over this inbox's limit for image uploads over the last 30 days, so the brief wasn't posted\. Post it again without images, or tell the user\./,
+        /This brief's images would go over the image upload allowance the server sets for this inbox, so the brief wasn't posted\. Post it again without images, or tell the user\./,
       );
       assert.equal(stub.briefs.size, briefs);
     } finally {

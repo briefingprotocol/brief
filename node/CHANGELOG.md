@@ -7,6 +7,7 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 ### Changed
 
 - The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
+- The refusal for a brief whose images would go over the inbox's image upload allowance (`413 quota_exceeded`) no longer names a 30-day window: the server sets the allowance and its window.
 - The pairing, sending and waiting code no longer depends on a terminal, the filesystem or `node:crypto`, so it can run in a web browser. Under the `browser` import condition, `node:crypto` is replaced by a shim on `@noble/hashes` and `@noble/ciphers`, and the crypto vectors are run again against it (`npm run test:browser`). The CLI itself is unchanged: it still uses `node:crypto`, and the browser libraries are dev dependencies, not in the bundle.
 
 ## 0.1.1 - 2026-12-04

@@ -97,7 +97,7 @@ Below, "the app" and "the phone" are any answering client: an app a person answe
 
 ### Checking for changes
 
-An answering client may use [`GET /poll`](relay.md#phone) before refreshing an inbox. Compare each marker only for equality within that inbox. On the first check, fetch the collection even if the marker is null. Remember the marker read **before** fetching the collection only after the refresh succeeds. A failed or incomplete read still needs retrying. Discard markers when switching inboxes or losing the corresponding local data. If the poll is unavailable or unreadable, use the ordinary reads. All record checks still apply.
+An answering client may use [`GET /poll`](relay.md#phone) before refreshing an inbox. Each marker guards its own reads: `briefs` guards `GET /briefs` and the record fetches it leads to, `environments` guards `GET /environments`, and `devices` guards `GET /devices`. Compare each marker only for equality within that inbox; two `null`s are equal. On the first check, fetch each collection even if its marker is null. Remember the marker read **before** fetching a collection only after the reads it guards succeed. A failed or incomplete read still needs retrying. Discard markers when switching inboxes or losing the corresponding local data. The poll is unavailable or unreadable when the request fails or the reply is anything but a `200` whose body is a JSON object with the three fields, each a string or `null`; the client then uses the ordinary reads for that refresh, and may try the poll again at the next. An authentication refusal such as `401 device_removed` is handled as on any other request, not by falling back. All record checks still apply.
 
 ### Creating an inbox
 
