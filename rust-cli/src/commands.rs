@@ -70,10 +70,10 @@ pub fn timestamp(value: &Value) -> Option<OffsetDateTime> {
         .filter(|datetime| datetime.nanosecond() == 0)
 }
 
-fn kept_meta(client: &Client, meta: &Value, id: Option<&str>) -> Result<()> {
-    let given = meta["id"].as_str().filter(|id| crypto::is_brief_id(id));
-    if given.is_none()
-        || id.is_some_and(|id| given != Some(id))
+/// The id is checked for its shape only: a command prints and acts on the id it asked for, never
+/// the reply's (`assemble`).
+fn kept_meta(client: &Client, meta: &Value) -> Result<()> {
+    if !meta["id"].as_str().is_some_and(crypto::is_brief_id)
         || !meta["status"].is_string()
         || !meta["spec"]
             .as_f64()
@@ -129,7 +129,7 @@ fn metadata(
             ..About::default()
         },
     )?;
-    kept_meta(client, &meta, Some(id))?;
+    kept_meta(client, &meta)?;
     Ok(meta)
 }
 
@@ -319,7 +319,7 @@ pub fn list(client: &Client) -> Result<Vec<Value>> {
         .cloned()
         .collect::<Vec<_>>();
     for row in &rows {
-        kept_meta(client, row, None)?;
+        kept_meta(client, row)?;
     }
     let mut briefs = Vec::with_capacity(rows.len());
     for row in &mut rows {
@@ -379,7 +379,7 @@ fn mutate(client: &Client, id: &str, action: &str, record: Vec<u8>) -> Result<()
             ..About::default()
         },
     )?;
-    kept_meta(client, &meta, Some(id))?;
+    kept_meta(client, &meta)?;
     full_meta(client, &mut meta, false)
 }
 
@@ -573,7 +573,7 @@ fn send(
         abort,
     )?;
     let mut meta = client.checked_json(stored, &[200, 201], About::default())?;
-    kept_meta(client, &meta, Some(&id))?;
+    kept_meta(client, &meta)?;
     full_meta(client, &mut meta, false)?;
     Ok(assemble_full(&id, &meta, &content, client.name.as_deref()))
 }

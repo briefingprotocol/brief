@@ -2,5 +2,5 @@
   "briefs": "q7Hd2kPz0vXaR4mE",
   "environments": "c0VnJ5wYt2LhA8sD",
   "devices": "Lw9cT3nB8yFj1sQu",
-  "relayRegion": "example-1"
+  "x-relay.example/region": "example-1"
 }
