@@ -1,6 +1,6 @@
 {
   "name": "@briefingprotocol/brief",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The human decision layer for autonomous agents: send decision briefs from coding agents to a person's phone and wait for the answers.",
   "keywords": [
     "agents",
