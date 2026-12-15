@@ -23,8 +23,12 @@ name: node publish
 # published by this workflow, with provenance. The trusted publisher on npmjs.com names organization
 # briefingprotocol, repository brief, workflow node-publish.yml and environment npm (the fields are
 # case-sensitive), and allows npm publish. The GitHub environment "npm" has required reviewers, who
-# approve each publish. Also wanted: a ruleset protecting node-v* tags, and the package's
-# publishing access on npm set to require 2FA and disallow tokens.
+# approve each publish. Under its "Deployment branches and tags", it allows only "Selected branches
+# and tags" with one rule, of ref type Tag, for node-v*: npm's trusted publisher checks the
+# repository, the workflow file and the environment but not the ref, so without that rule a branch's
+# own copy of this workflow, pushed or run by hand, could enter the environment, gated by the
+# reviewers alone. Also wanted: a ruleset protecting node-v* tags, and the package's publishing
+# access on npm set to require 2FA and disallow tokens.
 #
 # To release: through a pull request to main, bump the version in node/package.json and
 # node/package-lock.json and add it to node/CHANGELOG.md; then tag the commit that landed on main
