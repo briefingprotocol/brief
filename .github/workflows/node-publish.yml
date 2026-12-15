@@ -8,13 +8,27 @@ name: node publish
 # an OIDC token. "publish" waits for both and publishes that tarball, with the OIDC token and
 # without running any install or lifecycle script.
 #
+# "build" first refuses a tagged commit that is not on main or whose ci.yml run on main did not
+# succeed (.github/scripts/check-main-green.sh): a pull request runs only the Linux checks, and
+# macOS, Linux arm and Node 26 run once it lands on main. Tag after that run succeeds, or re-run
+# this workflow once it has.
+#
+# Run by hand (workflow_dispatch) on a branch, it is a dry run: "wasm" and "build" check, test and
+# pack that branch's head as a release would; the checks on main only warn, the version check
+# prints the tag a release would need, and "publish" is skipped, so the environment "npm" and the
+# OIDC token are never reached.
+#
 # npm sets up a trusted publisher only for a package that already exists, so 0.1.0 was published
 # by hand and carries no provenance; it has no node-v0.1.0 tag. Every later version is
 # published by this workflow, with provenance. The trusted publisher on npmjs.com names organization
 # briefingprotocol, repository brief, workflow node-publish.yml and environment npm (the fields are
 # case-sensitive), and allows npm publish. The GitHub environment "npm" has required reviewers, who
-# approve each publish. Also wanted: a ruleset protecting node-v* tags, and the package's
-# publishing access on npm set to require 2FA and disallow tokens.
+# approve each publish. Under its "Deployment branches and tags", it allows only "Selected branches
+# and tags" with one rule, of ref type Tag, for node-v*: npm's trusted publisher checks the
+# repository, the workflow file and the environment but not the ref, so without that rule a branch's
+# own copy of this workflow, pushed or run by hand, could enter the environment, gated by the
+# reviewers alone. Also wanted: a ruleset protecting node-v* tags, and the package's publishing
+# access on npm set to require 2FA and disallow tokens.
 #
 # To release: through a pull request to main, bump the version in node/package.json and
 # node/package-lock.json and add it to node/CHANGELOG.md; then tag the commit that landed on main
@@ -23,6 +37,7 @@ on:
   push:
     tags:
       - "node-v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -45,6 +60,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # to read ci.yml's run for this commit
     defaults:
       run:
         working-directory: node
@@ -54,17 +72,16 @@ jobs:
           persist-credentials: false
           # The full history, to check the tagged commit is on main.
           fetch-depth: 0
-      - name: Check the tagged commit is on main
-        run: |
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor HEAD origin/main; then
-            echo "The tag $GITHUB_REF_NAME names a commit that is not on main." >&2
-            exit 1
-          fi
+      - name: Check the commit is on main and passed ci.yml there
+        run: ../.github/scripts/check-main-green.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Check the tag matches the package version
         run: |
           version=$(node -p 'require("./package.json").version')
-          if [ "$GITHUB_REF_NAME" != "node-v$version" ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "Dry run: a release of this commit would be tagged node-v$version."
+          elif [ "$GITHUB_REF_NAME" != "node-v$version" ]; then
             echo "The tag $GITHUB_REF_NAME does not match node/package.json's version $version." >&2
             exit 1
           fi
@@ -89,6 +106,8 @@ jobs:
 
   publish:
     needs: [wasm, build]
+    # Never on a dry run.
+    if: github.event_name == 'push'
     # Trusted publishing works only on GitHub-hosted runners.
     runs-on: ubuntu-latest
     timeout-minutes: 20
