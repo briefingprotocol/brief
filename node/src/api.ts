@@ -107,6 +107,7 @@ export type Meta = z.infer<typeof metaSchema>;
 /** Metadata of which only the fields every spec version keeps are checked: its status may be any string. */
 export interface KeptMeta {
   status: string;
+  createdAt: string;
   reply: unknown;
 }
 /** A brief record that opened: its bytes, which an answer names, and its content. */
@@ -300,7 +301,7 @@ export class Api {
     const reply = await this.request("GET", `/briefs/${encodeURIComponent(id)}`, { about: { briefId: id } });
     const kept = this.check(keptMetaSchema, reply);
     if (kept.id !== id) throw new MalformedReply(this.server);
-    return { status: kept.status, reply };
+    return { status: kept.status, createdAt: kept.createdAt, reply };
   }
 
   /**

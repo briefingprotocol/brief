@@ -3,7 +3,7 @@ use crate::{
     config, crypto,
     crypto::RecordType,
     error::{Error, Result},
-    plaintext, presentation,
+    pair, plaintext, presentation,
     refusal::{self, About},
     workflow::{self, Signals},
 };
@@ -578,13 +578,33 @@ fn send(
     Ok(assemble_full(&id, &meta, &content, client.name.as_deref()))
 }
 
-pub fn poll_interval() -> Duration {
-    env::var("BRIEFING_ROOM_POLL_INTERVAL_MS")
-        .ok()
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|value| *value > 0)
-        .map(Duration::from_millis)
-        .unwrap_or(Duration::from_secs(3))
+/// How often a wait may poll by how long the brief has waited (spec/clients.md, `post --wait` and
+/// `wait`): up to this age, at most once in this long, in seconds; after the last, once a minute.
+/// Polling is most of a relay's requests.
+const SCHEDULE: [(u64, u64); 4] = [(60, 5), (180, 10), (600, 15), (1800, 30)];
+const SLOWEST: u64 = 60;
+
+/// Timed from the brief's createdAt rather than from this command's start, so an agent whose harness
+/// kills long commands, and which runs `brief wait --timeout` again and again, keeps an old brief's
+/// slow pace. createdAt is by the server's clock and `now_utc` by this computer's: the age is the
+/// longer of how long this wait has run and how long ago createdAt was by this clock, which counts
+/// as no time when it is in the future. So a clock ahead of the server's only reaches the slower
+/// steps sooner, and one behind it never makes the brief younger than this wait; whatever the clocks
+/// say, the delay is one of the schedule's, 5 to 60 seconds. A createdAt that does not parse never
+/// gets here: `kept_meta` refuses it as a reply that is not what it should be, which a wait polls
+/// through on its own time. Tests shorten the whole schedule in the proportion they shorten pair's
+/// 3-second interval.
+fn poll_delay(waited: Duration, created_at: Option<OffsetDateTime>) -> Duration {
+    let since_created = created_at
+        .and_then(|created| Duration::try_from(OffsetDateTime::now_utc() - created).ok())
+        .unwrap_or_default();
+    let scale = pair::poll_interval().as_secs_f64() / 3.0;
+    let age = waited.max(since_created).as_secs_f64() / scale;
+    let every = SCHEDULE
+        .iter()
+        .find(|(up_to, _)| age < *up_to as f64)
+        .map_or(SLOWEST, |(_, every)| *every);
+    Duration::from_secs_f64(every as f64 * scale)
 }
 
 fn allowed(deadline: Option<Instant>) -> Duration {
@@ -657,6 +677,8 @@ pub fn wait_for_answer_in(
     let mut failure = None;
     let mut failures = 0;
     let mut polled = false;
+    // The latest the metadata said, which never changes for a brief.
+    let mut created_at = None;
     workflow::log("wait start", &[("id", id)]);
     loop {
         let mut cap = allowed(request_deadline);
@@ -665,6 +687,7 @@ pub fn wait_for_answer_in(
                 return Err(refusal::network(client.site, true));
             }
             let mut meta = metadata(client, id, cap, interrupted)?;
+            created_at = timestamp(&meta["createdAt"]);
             if first_opened.is_none() {
                 cap = if matches!(status(&meta), "answered" | "done" | "cancelled") {
                     REQUEST_LIMIT
@@ -691,7 +714,7 @@ pub fn wait_for_answer_in(
         if let Some(signal) = signals.pending() {
             return Err(stopped(id, signal));
         }
-        let mut delay = poll_interval();
+        let mut delay = poll_delay(start.elapsed(), created_at);
         match poll {
             Ok(result) => {
                 let recovered = result.as_ref().is_none_or(|(_, missing)| !missing);

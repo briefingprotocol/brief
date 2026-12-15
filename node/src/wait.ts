@@ -4,9 +4,30 @@ import { ApiError, CliError } from "./errors.ts";
 import { log } from "./log.ts";
 import { sleep } from "./sleep.ts";
 
-// The spec's interval, for a wait and for pair. The env override exists so tests don't take minutes;
-// a browser has no process.
+// The spec's interval for pair. The env override exists so tests don't take minutes, and shortens a
+// wait's schedule (below) in the same proportion; a browser has no process.
 export const POLL_MS = Number(typeof process === "undefined" ? undefined : process.env.BRIEFING_ROOM_POLL_INTERVAL_MS) || 3000;
+const SCALE = POLL_MS / 3000;
+
+// How often a wait may poll by how long the brief has waited (spec/clients.md, `post --wait` and
+// `wait`): up to this age, at most once in this long, in seconds. Polling is most of a relay's requests.
+const SCHEDULE: readonly (readonly [number, number])[] = [[60, 5], [180, 10], [600, 15], [1800, 30], [Infinity, 60]];
+
+// Timed from the brief's createdAt rather than from this command's start, so an agent whose harness
+// kills long commands, and which runs `brief wait --timeout` again and again, keeps an old brief's
+// slow pace. createdAt is by the server's clock and Date.now() by this computer's: the age is the
+// longer of how long this wait has run and how long ago createdAt was by this clock, which counts as
+// no time when it is in the future. So a clock ahead of the server's only reaches the slower steps
+// sooner, and one behind it never makes the brief younger than this wait; whatever the clocks say,
+// the delay is one of the schedule's, 5 to 60 seconds. A createdAt that does not parse never gets
+// here: the metadata check refuses it as a reply that is not what it should be, which a wait polls
+// through on its own time.
+function pollDelay(started: number, createdAt: string | undefined): number {
+  const now = Date.now();
+  const sinceCreated = createdAt === undefined ? 0 : now - Date.parse(createdAt);
+  const age = Math.max(now - started, Number.isFinite(sinceCreated) ? sinceCreated : 0) / SCALE / 1000;
+  return SCHEDULE.find(([upTo]) => age < upTo)![1] * 1000 * SCALE;
+}
 
 // A wait's requests get at least this long in all, so --timeout 0 still looks once.
 const LEAST_REQUEST_MS = 1_000;
@@ -78,11 +99,14 @@ export async function waitForAnswer(
       { exitCode: STILL_WAITING, logged: true },
     );
   };
+  // The latest the metadata said, which never changes for a brief.
+  let createdAt: string | undefined;
   for (;;) {
     options.signal?.throwIfAborted();
-    let delay = POLL_MS;
+    let retryAfterMs = 0;
     try {
       const kept = await api.getKeptMeta(id);
+      createdAt = kept.createdAt;
       // Once: a stored record never changes. One that does not open ends the wait. Until a poll has
       // found an answer or a cancellation, the deadline cuts its fetch as it does a poll's.
       opened ??= await api.openBriefRecord(id, !FOUND.includes(kept.status));
@@ -119,8 +143,9 @@ export async function waitForAnswer(
       polled = true;
       failures++;
       failure = err;
-      delay = Math.max(POLL_MS, (err.retryAfterSeconds ?? 0) * 1000);
+      retryAfterMs = (err.retryAfterSeconds ?? 0) * 1000;
     }
+    const delay = Math.max(pollDelay(started, createdAt), retryAfterMs);
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw timedOut();
     // Decided before sleeping, not by the clock after it: a timer can fire a little early.

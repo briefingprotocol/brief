@@ -905,6 +905,35 @@ describe("post", () => {
   });
 });
 
+// The spec's schedule for a wait's polls as the runs' BRIEFING_ROOM_POLL_INTERVAL_MS of 20 shrinks
+// it, 3 seconds to 20 ms: up to this age of the brief, at least this long between polls, in ms.
+const SCALED_SCHEDULE = [[400, 33], [1200, 66], [4000, 100], [12_000, 200], [Infinity, 400]] as const;
+
+const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+// Runs a command and notes when each of its reads of the brief's metadata arrived.
+async function pollTimes(id: string, args: string[]): Promise<{ result: Run; times: number[] }> {
+  const times: number[] = [];
+  stub.onRequest = (method, route) => {
+    if (method === "GET" && route === `/briefs/${id}`) times.push(performance.now());
+  };
+  try {
+    return { result: await run(args), times };
+  } finally {
+    stub.onRequest = undefined;
+  }
+}
+
+// Each gap between polls is at least the schedule's for the brief's age when it began: at least
+// `age` at the first poll, and older by the time since.
+function assertPace(times: number[], age: number): void {
+  for (let i = 1; i < times.length; i++) {
+    const aged = age + times[i - 1] - times[0];
+    const least = SCALED_SCHEDULE.find(([upTo]) => aged < upTo)![1];
+    assert.ok(times[i] - times[i - 1] >= least, `poll ${i} came ${(times[i] - times[i - 1]).toFixed(1)} ms after the one before, at ${aged.toFixed(0)} ms, under ${least} ms`);
+  }
+}
+
 describe("wait", () => {
   test("polls until the brief is answered, then prints the decrypted answer as the spec shows it", async () => {
     writePairedConfig();
@@ -992,6 +1021,59 @@ describe("wait", () => {
       assert.equal(result.stderr, `brief: Brief ${id} is still waiting for an answer after ${timeout}s. To keep waiting, run: brief wait ${id}\n`);
     });
   }
+
+  test("polls no more often than the spec's schedule, and less often as the brief ages", async () => {
+    writePairedConfig();
+    const id = await postBrief(specBrief);
+    // No older than the wait, whatever the second it was stored in, so the wait's own time paces it.
+    stub.briefs.get(id)!.createdAt = isoSeconds(Math.ceil(Date.now() / 1000) * 1000);
+
+    const { result, times } = await pollTimes(id, ["wait", id, "--timeout", "2.5"]);
+
+    assert.equal(result.code, 2, result.stderr);
+    assertPace(times, 0);
+    // The fast pace at first, and still polling once the brief had aged into the third step.
+    assert.ok(times.filter((time) => time - times[0] < 400).length >= 4, `${times.length} polls`);
+    assert.ok(times.some((time) => time - times[0] >= 1200), `${times.length} polls`);
+  });
+
+  test("a wait on a brief that has waited long, such as one run again, starts at the slow pace", async () => {
+    writePairedConfig();
+    const id = await postBrief(specBrief);
+    const age = 31 * 60_000;
+    stub.briefs.get(id)!.createdAt = isoSeconds(Date.now() - age);
+
+    const { result, times } = await pollTimes(id, ["wait", id, "--timeout", "2"]);
+
+    assert.equal(result.code, 2, result.stderr);
+    assertPace(times, age);
+    // Never slower than the schedule's slowest step.
+    assert.ok(times.length >= 3, `${times.length} polls`);
+  });
+
+  test("a createdAt in the future, or one that does not parse, leaves the wait at the pace of its own time", async () => {
+    writePairedConfig();
+    const ahead = await postBrief(specBrief);
+    stub.briefs.get(ahead)!.createdAt = isoSeconds(Date.now() + 86_400_000);
+
+    const future = await pollTimes(ahead, ["wait", ahead, "--timeout", "0.6"]);
+
+    assert.equal(future.result.code, 2, future.result.stderr);
+    assertPace(future.times, 0);
+    assert.ok(future.times.length >= 4, `${future.times.length} polls`);
+
+    // An unreadable createdAt is a reply that is not what it should be, which a wait polls through.
+    const id = await postBrief(specBrief);
+    await phone.answer(id, specResponse);
+    stub.lie("GET", new RegExp(`^/briefs/${id}$`), (meta, n) => (n < 4 ? { ...meta, createdAt: "not a time" } : meta));
+
+    const unreadable = await pollTimes(id, ["wait", id]);
+
+    assert.equal(unreadable.result.code, 0, unreadable.result.stderr);
+    assert.equal(unreadable.result.stdout, expectedAnswer(id));
+    assert.match(unreadable.result.stderr, /Still waiting for br_\w+; retrying\.\n$/);
+    assertPace(unreadable.times.slice(0, 5), 0);
+  });
 
   test("--timeout exits 2 when the deadline cuts short a poll after one that succeeded", async () => {
     writePairedConfig();
