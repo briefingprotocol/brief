@@ -1,6 +1,6 @@
 # Clients
 
-Part of [the Briefing Protocol spec](README.md). What the two kinds of client must do to work with a relay ([Relay API](relay.md)) and with each other through the records of [Brief format](format.md): an **agent-side client**, which an agent runs to post briefs and read their answers, and an **answering client**, which a person answers them in. Pairing a computer and linking a device are in [Pairing](pairing.md).
+Part of [the Briefing Protocol spec](README.md). What the two kinds of client must do to work with a relay ([Relay API](relay.md)) and with each other through the records of [Brief format](format.md): an **agent-side client**, which an agent runs to post briefs and read their answers, and an **answering client**, which a person answers them in. Pairing a computer and linking a device are in [Pairing](pairing.md), and sharing a brief in [Sharing](sharing.md).
 
 ## The environment's name
 
@@ -36,6 +36,7 @@ Below, "the CLI" is any agent-side client. The `brief` CLI's commands, what they
 - **An answer and a cancellation for one brief.** Both records can be valid for one brief: the person answers on the phone while the agent cancels. The server stores only the first and refuses the other (`409 cancelled`, `409 already_answered`). A brief counts as answered or cancelled only once the record for the status the server gave has opened: `wait` (and `show`) fetch only the record the status names, the answer for `answered` or `done` and the cancellation for `cancelled`, and act on that one. The sentence for `409 cancelled` or `409 already_answered` says the server says so and to check with `brief show`. Once an answer has opened, a second look that says `cancelled` keeps the answer ([its command contract](../cli/README.md), `show`).
 - Every command that takes a brief id refuses one without the brief id's shape before making any request, since keys are derived from it.
 - The CLI never fetches or decodes an image it reads: it prints an image's entry from the content alone.
+- **Sharing is not the CLI's.** An agent-side client implements nothing of [Sharing](sharing.md): it requests none of its paths, which refuse an environment's token, and reads no record of it. Whether a brief was shared changes nothing it does: it reads the one answer record, which only the owner's ordinary answer fills, and the outcome and cancellation it writes are the same records whether or not the owner's devices pass them on.
 
 ## An answering client
 
@@ -43,7 +44,7 @@ Below, "the app" and "the phone" are any answering client: an app a person answe
 
 ### Checking for changes
 
-An answering client may use [`GET /poll`](relay.md#phone) before refreshing an inbox. Each marker guards its own reads: `briefs` guards `GET /briefs` and the record fetches it leads to, `environments` guards `GET /environments`, and `devices` guards `GET /devices`. Compare each marker only for equality within that inbox; two `null`s are equal. On the first check, fetch each collection even if its marker is null. Remember the marker read **before** fetching a collection only after the reads it guards succeed. A failed or incomplete read still needs retrying. Discard markers when switching inboxes or losing the corresponding local data. The poll is unavailable or unreadable when the request fails or the reply is anything but a `200` whose body is a JSON object with the three fields, each a string or `null`; the client then uses the ordinary reads for that refresh, and may try the poll again at the next. An authentication refusal such as `401 device_removed` is handled as on any other request, not by falling back. All record checks still apply.
+An answering client may use [`GET /poll`](relay.md#phone) before refreshing an inbox. Each marker guards its own reads: `briefs` guards `GET /briefs` and the record fetches it leads to, `environments` guards `GET /environments`, and `devices` guards `GET /devices`. A client that offers [sharing](#sharing) reads `shares`, `signoffs`, `contacts` and `invites` only all together, each a string or `null`: with only some of them the poll is unreadable, and with none of them, as a relay that states no date may send it, the client reads the other three and shares nothing through that relay. Each guards the reads of what [it covers](relay.md#phone); an invite or a provisional connection ends at its expiry whether or not a marker has changed. Compare each marker only for equality within that inbox; two `null`s are equal. On the first check, fetch each collection even if its marker is null. Remember the marker read **before** fetching a collection only after the reads it guards succeed. A failed or incomplete read still needs retrying. Discard markers when switching inboxes or losing the corresponding local data. The poll is unavailable or unreadable when the request fails or the reply is anything but a `200` whose body is a JSON object with the three fields, each a string or `null`; the client then uses the ordinary reads for that refresh, and may try the poll again at the next. An authentication refusal such as `401 device_removed` is handled as on any other request, not by falling back. All record checks still apply.
 
 ### Creating an inbox
 
@@ -58,6 +59,12 @@ The app keeps neither the token nor the credential anywhere but the screen that 
 Whenever the app shows an environment's name the server gave, it checks its tag as [The name tag](wire.md#the-name-tag) says. When the tag does not verify the app shows "Unverified environment" and never the server's text.
 
 An app shows the server's name for a device only when there is a tag, it verifies (computed again from the name and compared with the server's 43 characters as text and in constant time, never decoded, as an environment's is), and the name, untrimmed, keeps those rules; otherwise it shows "Unnamed device" and never the server's text.
+
+### Sharing
+
+An answering client may offer sharing or not, and one that does not makes none of its requests. An answering client that offers sharing implements all of [Sharing](sharing.md): every procedure there, run in its order, before it shows or counts anything of a share, a signoff, a card slip, a passed-on record, a profile, a contact or an invite. Every relay that states a date ([The version header](relay.md#the-version-header)) serves sharing, so the client offers it with a relay whose responses state `2026-12-15` or later, and with a relay that states no date, one made before sharing, it offers none and makes none of its requests. `GET /sharing` tells it what the inbox has of sharing; a reply that is not a `200` whose body is a JSON object whose `address` is `null` or of the hash form and whose `contacts`, `pendingInvites` and `waitingSharedBriefs` are numbers is unreadable.
+
+It answers a brief that was shared exactly as one that was not ([Decision protocol](protocol.md)): the owner's ordinary answer is the brief's answer, and a signoff is never sent as one. Before it first sends an answer, the answering device saves the evidence the owner's signoff needs ([Writing a signoff](sharing.md#writing-a-signoff)). A brief that is shared with an inbox is not that inbox's: it is never in its `GET /briefs`, and it is never answered there with `POST /briefs/:id/answer`, only replied to with a signoff.
 
 ### Records it can't open
 

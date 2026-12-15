@@ -1,5 +1,9 @@
 {
   "briefs": null,
   "environments": null,
-  "devices": null
+  "devices": null,
+  "shares": null,
+  "signoffs": null,
+  "contacts": null,
+  "invites": null
 }

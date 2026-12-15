@@ -1,6 +1,6 @@
 # Wire format
 
-Part of [the Briefing Protocol spec](README.md). The bytes: notation and forms, the algorithms, ids, keys, the credential, the name tags, the five records, how a reader opens a record before it reads its plaintext, and the version numbers on the wire. What each plaintext holds is in [Brief format](format.md).
+Part of [the Briefing Protocol spec](README.md). The bytes: notation and forms, the algorithms, ids, keys, the credential, the name tags, the five records of a brief, how a reader opens a record before it reads its plaintext, the version numbers on the wire, and every label the spec defines. What each plaintext holds is in [Brief format](format.md). The records, keys and signatures of sharing are in [Sharing](sharing.md).
 
 ## Encryption
 
@@ -16,10 +16,10 @@ Everything here is exact: two implementations written from this text alone must 
 |---|---|
 | Derive a key | HKDF-SHA256 (RFC 5869) |
 | Encrypt content, images, answers, outcomes, cancellations | AES-256-GCM with a 12-byte nonce and a 16-byte tag |
-| Seal a brief key to the inbox, a credential to a computer, or a root and link secret to a new device | HPKE (RFC 9180), base mode, single shot, X-Wing (ML-KEM-768 and X25519, KEM `0x647A`), HKDF-SHA256 (KDF `0x0001`), AES-256-GCM (AEAD `0x0002`) |
-| Prove which environment wrote a brief; vouch for a name; authenticate a pairing or link seal with its code tag, and make a link's check code and proof | HMAC-SHA256 |
-| Name a record; file a pending pairing or link; hash a token or a link's proof | SHA-256 |
-| Sign what the inbox hands out later (nothing does yet) | ML-DSA-87 (FIPS 204) |
+| Seal a brief key to the inbox, a credential to a computer, a root and link secret to a new device, a brief's keys to a person asked, or an acceptance to an inviter | HPKE (RFC 9180), base mode, single shot, X-Wing (ML-KEM-768 and X25519, KEM `0x647A`), HKDF-SHA256 (KDF `0x0001`), AES-256-GCM (AEAD `0x0002`) |
+| Prove which environment wrote a brief; vouch for a name; authenticate a pairing or link seal with its code tag, and make a link's check code and proof; commit to an ordinary record's hash, tag a contact-book entry, and tag an acceptance ([Sharing](sharing.md)) | HMAC-SHA256 |
+| Name a record; file a pending pairing or link; hash a token or a link's proof; make an address, a signer, an image key commitment, an invite id and a statement's name ([Sharing](sharing.md)) | SHA-256 |
+| Sign what an inbox says in sharing: a share, a signoff, a passed-on record, a profile, an invite and an acceptance ([Signatures and statements](sharing.md#signatures-and-statements)) | ML-DSA-87 (FIPS 204) |
 
 Implementations use their platform's or a maintained library's primitives and HPKE, never their own. They delegate X-Wing checks to their library and reject a noncontributory X25519 component on decapsulation.
 
@@ -44,12 +44,12 @@ There are three levels: the inbox **root** on each device, a **secret** per envi
 HKDF-SHA256(input key, salt = empty, info = the label as ASCII, 32 bytes out)
 ```
 
-with the key one level up as the input key. The salt is zero bytes long, which RFC 5869 defines to mean 32 zero bytes. Where a label holds an id, the id's text is written into it in place of `<key id>` or `<brief id>`. No key does two jobs, and none is used for anything not listed here, but that an [extension](README.md#extensions) may derive keys of its own from the root, an environment secret or a brief key, and seal to the inbox's X-Wing public key under an HPKE `info` that starts `briefingprotocol/v1/x-`.
+with the key one level up as the input key. The salt is zero bytes long, which RFC 5869 defines to mean 32 zero bytes. Where a label holds an id, the id's text is written into it in place of `<key id>` or `<brief id>`. No key does two jobs, and none is used for anything not listed here, but for the keys [Sharing](sharing.md#keys) derives from the root and the brief key, the signatures it makes with the inbox signing key, and its two seals to an inbox's X-Wing public key (a share's keys to a person asked, and an acceptance to an inviter), and that an [extension](README.md#extensions) may derive keys of its own from the root, an environment secret or a brief key, and seal to the inbox's X-Wing public key under an HPKE `info` that starts `briefingprotocol/v1/x-`.
 
 | Key | Input key | `info` | What it is for |
 |---|---|---|---|
-| Inbox private key | root | `briefingprotocol/v1/inbox/x-wing` | The X-Wing seed. Brief keys are sealed to its 1,216-byte public key. |
-| Inbox signing key | root | `briefingprotocol/v1/inbox/ml-dsa-87` | The ML-DSA-87 seed. Every credential carries the SHA-256 of its 2,592-byte public key for future signature verification. |
+| Inbox private key | root | `briefingprotocol/v1/inbox/x-wing` | The X-Wing seed. Brief keys are sealed to its 1,216-byte public key, and, in [sharing](sharing.md), a share's keys to a person asked and an acceptance to an inviter. |
+| Inbox signing key | root | `briefingprotocol/v1/inbox/ml-dsa-87` | The ML-DSA-87 seed. It signs what the inbox says in [sharing](sharing.md#signatures-and-statements), and every credential carries the SHA-256 of its 2,592-byte public key. |
 | Inbox sign-in secret | root | `briefingprotocol/v1/inbox/sign-in` | Reserved: nothing uses it. The root by itself gets nothing from the server. |
 | Names key | root | `briefingprotocol/v1/inbox/names` | HMAC key for an environment's [name tag](#the-name-tag). |
 | Device names key | root | `briefingprotocol/v1/inbox/device-names` | HMAC key for a [device's name tag](#the-name-tag). |
@@ -62,7 +62,7 @@ with the key one level up as the input key. The salt is zero bytes long, which R
 | Outcome key | brief key | `briefingprotocol/v1/outcome` | AES-256-GCM key for the outcome. |
 | Cancellation key | brief key | `briefingprotocol/v1/cancellation` | AES-256-GCM key for the cancellation. |
 
-- **The two private keys are 32-byte seeds.** Use each HKDF output directly as the seed for its algorithm. X-Wing expands its seed as specified in [draft-connolly-cfrg-xwing-kem-11, section 5.2](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html#section-5.2). HPKE’s `DeriveKeyPair` produces different bytes. ML-DSA-87 expands its seed as ξ in FIPS 204 KeyGen. Nothing signs in this version. A later signed object carries its public key alongside its signature. Before verifying, the reader checks the SHA-256 of the serialized public key against its credential.
+- **The two private keys are 32-byte seeds.** Use each HKDF output directly as the seed for its algorithm. X-Wing expands its seed as specified in [draft-connolly-cfrg-xwing-kem-11, section 5.2](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html#section-5.2). HPKE’s `DeriveKeyPair` produces different bytes. ML-DSA-87 expands its seed as ξ in FIPS 204 KeyGen. A signature carries its public key beside it, but for a signed invite, which carries the signature alone and is checked with the inviter's checked published pair ([Signed invite](sharing.md#signed-invite)), and a reader checks the SHA-256 of the serialized public key against a signer it holds independently before it verifies ([Verifying a block](sharing.md#verifying-a-block)).
 - **Who can derive what.** Every device of the inbox holds the root and derives everything, including any environment's secret from its key id, so it stores no secret per environment. An environment holds its secret and derives its sender key and the brief key of any brief id, so it can read its own briefs again with nothing saved but the credential. It learns nothing about the root or about another environment.
 - **Tokens derive from nothing.** The token an environment or a device shows the server is random, so no key leads to one.
 
@@ -109,12 +109,12 @@ The tag vouches that a holder of the root wrote the name, so the app never draws
 
 ### Records
 
-A record is a sequence of bytes. There are five types, and every one starts with the same 53-byte header in the clear:
+A record is a sequence of bytes. A brief has five types of record here, and [Sharing](sharing.md) four more under the same header, and every one starts with the same 53-byte header in the clear:
 
 | Offset | Length | Field |
 |---|---|---|
 | 0 | 1 | Record version: `0x01` |
-| 1 | 1 | Record type: `0x01` brief, `0x02` image, `0x03` answer, `0x04` outcome, `0x05` cancellation |
+| 1 | 1 | Record type: `0x01` brief, `0x02` image, `0x03` answer, `0x04` outcome, `0x05` cancellation; and [sharing's](sharing.md) `0x06` share, `0x07` signoff, `0x08` card slip, `0x09` passed-on |
 | 2 | 28 | Key id of the environment the brief belongs to, as ASCII |
 | 30 | 23 | Brief id, as ASCII |
 
@@ -237,8 +237,34 @@ The key id and brief id a reader checks against, and derives keys from, are the 
 ### Versions
 
 - **The credential's prefix and a record's version byte are separate numbers**, and both are separate from the spec version and from the [changelog](changelog.md)'s dates, though each entry names the ones in force on its date. `bpk1_` changes only if what a credential holds changes. A record version names one fixed set of algorithms, labels and layouts: this section is version 1.
-- **A pairing link's version byte is a third**, separate from all of these. It changes only when the payload, the pairing id or the seal changes. A new purpose is added beside `0x01` under the same version, as linking a device (`0x02`) was. A link of any later version is at most 2,048 characters and starts with the same prefix, so every app reads its version byte and says to update rather than calling it damaged.
+- **A pairing link's version byte is a third**, separate from all of these. It changes only when the payload, the pairing id or the seal changes. A new purpose is added beside `0x01` under the same version, as linking a device (`0x02`) was, and an invite (`0x03`), which has a prefix of its own ([The invite link](sharing.md#invite-link)). Each object of sharing that has a version byte of its own is versioned separately again ([Size and version](sharing.md#size-and-version)). A link of any later version is at most 2,048 characters and starts with the same prefix, so every app reads its version byte and says to update rather than calling it damaged.
 - **A reader refuses a record whose version byte it does not know**, before anything else but the record's size cap: a record over its type's cap is refused for its size first, whatever its version byte ([Opening any record](#opening-any-record)).
 - **The `v1` inside a label is part of the label**, not a number that moves with either of these. A later record version uses new labels under the same root, and the same credentials unless it changes the KEM: the credential holds the inbox's X-Wing public key, so a new KEM needs new credentials.
-- **Labels that start `briefingprotocol/v1/x-` are kept for [extensions](README.md#extensions).** The spec never defines one: no HKDF `info`, no label that starts an HPKE `info` or a hashed input, and no purpose of a signature, should it define one. Nor, should it give labels a later version `n`, one that starts `briefingprotocol/v<n>/x-`. An extension that derives a key from the root, an environment secret or a brief key (by the HKDF of [Keys](#keys), never expand alone), or labels anything of its own, uses `briefingprotocol/v1/x-`, a name of its own, not empty, in ASCII and with no `/` in it, then `/`, and then whatever it needs. Every label the spec defines has a byte other than `x` right after `briefingprotocol/v1/` (its 21st byte), every input it builds from a label starts with the label, and the one HPKE `info` that is not built from one, a brief record's header, starts `0x01`, never the `b` of a label; so no HKDF `info`, no HPKE `info` and no hashed input that the spec starts with a label is a prefix of an extension's, and none of an extension's is a prefix of one of those. The spec also hashes bytes that no label starts (such as a record as the relay serves it, an upload, a token, a credential, a link proof or a public key), so an extension does not rely on its label to tell a hash of its own from one of those. Only that byte counts: `briefingprotocol/v1/inbox/x-wing` is the spec's own.
+- **Labels that start `briefingprotocol/v1/x-` are kept for [extensions](README.md#extensions).** The spec never defines one: no HKDF `info`, no label that starts an HPKE `info` or a hashed input, and no purpose of a signature. Nor, should it give labels a later version `n`, one that starts `briefingprotocol/v<n>/x-`. An extension that derives a key from the root, an environment secret or a brief key (by the HKDF of [Keys](#keys), never expand alone), or labels anything of its own, uses `briefingprotocol/v1/x-`, a name of its own, not empty, in ASCII and with no `/` in it, then `/`, and then whatever it needs. Every label the spec defines has a byte other than `x` right after `briefingprotocol/v1/` (its 21st byte), every HKDF `info`, HPKE `info` and hashed input it builds from a label starts with the label, every signed statement starts with its purpose's one-byte length and then the purpose, and the two HPKE `info`s that are not built from one, a brief record's header and a share's first 117 bytes, start `0x01`, never the `b` of a label; so no HKDF `info`, no HPKE `info` and no hashed input that the spec starts with a label is a prefix of an extension's, and none of an extension's is a prefix of one of those. The spec also hashes bytes that no label starts (such as a record as the relay serves it, an upload, a token, a credential, a link proof, a public key, a decrypted content, an invite link's payload or a signed statement, which starts with its purpose's length), so an extension does not rely on its label to tell a hash of its own from one of those. Only that byte counts: `briefingprotocol/v1/inbox/x-wing` is the spec's own.
 - **Nothing is unencrypted.** There is no plaintext brief, answer, outcome, cancellation or image anywhere in the API.
+
+### Labels
+
+Every label the spec defines, in one place, each as its complete ASCII bytes. Each starts `briefingprotocol/v1/`, and none of them is a prefix of another used with the same primitive and the same kind of input. `<key id>`, `<brief id>` and `<V>` are fixed-width fields at a label's end: 28 and 23 ASCII bytes ([Ids](#ids)), and eight lowercase hex characters.
+
+| Label | Used as | Input key, or what follows the label | Defined in |
+|---|---|---|---|
+| `briefingprotocol/v1/inbox/x-wing`, `…/inbox/ml-dsa-87`, `…/inbox/sign-in`, `…/inbox/names`, `…/inbox/device-names`, `…/environment/<key id>` | HKDF `info` | The root | [Keys](#keys) |
+| `briefingprotocol/v1/sender`, `…/brief/<brief id>` | HKDF `info` | An environment secret | [Keys](#keys) |
+| `briefingprotocol/v1/content`, `…/image`, `…/answer`, `…/outcome`, `…/cancellation` | HKDF `info` | A brief key | [Keys](#keys) |
+| `briefingprotocol/v1/pairing/code` | HKDF `info` | A pairing or link code secret | [Pairing](pairing.md#keys) |
+| `briefingprotocol/v1/link/check`, `…/link/proof` | HKDF `info` | A link secret | [Pairing](pairing.md#keys) |
+| `briefingprotocol/v1/inbox/profile`, `…/inbox/contacts-device-only`, `…/inbox/contacts-writer`, `…/inbox/pending-invites`, `…/inbox/contacts/<V>` | HKDF `info` | The root | [Sharing](sharing.md#keys) |
+| `briefingprotocol/v1/shared` | HKDF `info` | A brief key | [Sharing](sharing.md#keys) |
+| `briefingprotocol/v1/shared/share`, `…/shared/signoff`, `…/shared/card-slip`, `…/shared/passed-on`, `…/shared/answer-commitment`, `…/shared/source-commitment` | HKDF `info` | A shared key | [Sharing](sharing.md#keys) |
+| `briefingprotocol/v1/invite/tag` | HKDF `info` | An invite secret | [Sharing](sharing.md#keys) |
+| `briefingprotocol/v1/pairing/seal` | Start of an HPKE `info` | A pairing link's payload (purpose `0x01` or `0x02`) | [Pairing](pairing.md#pairing-a-computer-by-qr-code) |
+| `briefingprotocol/v1/invite/acceptance` | Start of an HPKE `info` | An invite link's payload `L` | [The acceptance](sharing.md#acceptance) |
+| `briefingprotocol/v1/pairing/id` | Start of a SHA-256 input | A one-time X-Wing public key (1,216 bytes) | [Pairing](pairing.md#pairing-a-computer-by-qr-code) |
+| `briefingprotocol/v1/address` | Start of a SHA-256 input | An X-Wing public key and a signer (1,248 bytes) | [Addresses](sharing.md#addresses-signers-and-cards) |
+| `briefingprotocol/v1/signer` | Start of a SHA-256 input | Kept for the signer of a later signature algorithm: its algorithm byte and public key. Unused. | [Addresses](sharing.md#addresses-signers-and-cards) |
+| `briefingprotocol/v1/image-key` | Start of a SHA-256 input | An image key (32 bytes) | [Statements](sharing.md#statements) |
+| `briefingprotocol/v1/invite/id` | Start of a SHA-256 input | An invite secret (32 bytes) | [The invite link](sharing.md#invite-link) |
+| `briefingprotocol/v1/sign/share`, `…/sign/signoff`, `…/sign/passed-on`, `…/sign/profile`, `…/sign/invite`, `…/sign/acceptance` | Signature purpose, after its one-byte length | The algorithm byte, the purpose's bound fields, then its payload | [Statements](sharing.md#statements) |
+
+`…/` stands for `briefingprotocol/v1/`. Two HPKE `info`s start with no label: a brief record's 53-byte header ([The brief record](#the-brief-record)) and a share's first 117 bytes ([The share](sharing.md#layout)), which start `0x01 0x01` and `0x01 0x06`. HKDF takes its whole `info`: `briefingprotocol/v1/shared` is a literal prefix of its six children, which have another parent key, and the six differ from one another before any of them ends; `briefingprotocol/v1/inbox/contacts/`, which ends in `/`, is no complete label, and neither it nor any complete label under `inbox/` is a prefix of another. The label `briefingprotocol/v1/inbox/contacts`, alone, is never used. `briefingprotocol/v1/image-key` begins with the HKDF label `briefingprotocol/v1/image`, but the two go to different primitives. A signature's purpose is counted by its length byte, so purposes of different lengths never meet, and the two of 32 bytes, `sign/signoff` and `sign/profile`, differ at their first byte after `sign/`. The two uses of `briefingprotocol/v1/pairing/seal` differ at the payload's purpose byte, before any field of variable length. The keys of HMACs (names, sender, code tag, link check and proof, commitments, writer tag, acceptance tag) are each derived for that one use, and the hashes no label starts are compared only where their type puts them.
