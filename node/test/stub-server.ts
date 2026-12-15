@@ -451,8 +451,7 @@ export class StubServer {
       if (!phoneInbox) return forbidden();
       const problem = checkRecord(body, "answer", brief.environment.keyId, brief.id);
       if (problem) return error(res, problem[0], problem[1], problem[2]);
-      const speaks = requestSpec(req);
-      if (speaks !== null && brief.spec > speaks) return upgradeRequired(res);
+      if (needsUpgrade(req, brief.spec)) return upgradeRequired(res);
       if (brief.status === "cancelled") return error(res, 409, "cancelled", "The agent withdrew this brief.");
       if (brief.status !== "waiting") return error(res, 409, "already_answered", "This brief has already been answered.");
       this.storeAnswer(brief, body);
@@ -642,8 +641,7 @@ export class StubServer {
     if (!BRIEF_ID.test(id)) return invalid(res, "The brief id must be br_ and 20 lowercase letters and digits.");
     const declared = String(req.headers["briefing-protocol-brief-spec"] ?? "");
     if (!/^[1-9][0-9]*$/.test(declared)) return invalid(res, "`Briefing-Protocol-Brief-Spec` must be a positive whole number.");
-    const speaks = requestSpec(req);
-    if (speaks !== null && Number(declared) > speaks) return upgradeRequired(res);
+    if (needsUpgrade(req, Number(declared))) return upgradeRequired(res);
     const problem = checkRecord(record, "record", environment.keyId, id);
     if (problem) return error(res, problem[0], problem[1], problem[2]);
     const existing = this.briefs.get(id);
@@ -745,6 +743,13 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 export function requestSpec(req: Pick<IncomingMessage, "headers">): number | null {
   const date = req.headers["briefing-protocol-version"];
   return isDate(date) && date > ENTRIES[ENTRIES.length - 1].date ? null : 1;
+}
+
+// One rule for both 426s: storing a brief (`briefSpec` is the spec version it declares) and answering
+// one (the spec version it was stored with).
+export function needsUpgrade(req: Pick<IncomingMessage, "headers">, briefSpec: number): boolean {
+  const speaks = requestSpec(req);
+  return speaks !== null && briefSpec > speaks;
 }
 
 function upgradeRequired(res: ServerResponse): void {

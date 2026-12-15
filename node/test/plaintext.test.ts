@@ -15,6 +15,7 @@ import { readCancellation, readContent, readOutcome, readResponse, readsDecision
 import { sendBrief, type BriefPoster } from "../src/post.ts";
 import { StrictJsonError, parseStrictJson } from "../src/strict-json.ts";
 import { checkCancelReason, checkOutcomeText } from "../src/validate.ts";
+import { needsUpgrade, requestSpec } from "./stub-server.ts";
 
 const VECTORS = new URL("../../vectors/", import.meta.url);
 const BRIEFS = new URL("briefs/", VECTORS);
@@ -72,6 +73,15 @@ describe("a brief's date", () => {
     changelog: (Entry & { spec: number })[];
     resolve: { protocol: string | null; decision: string; rule: string }[];
     writes: { implements: string; protocol: string }[];
+    requests: {
+      name: string;
+      headers: Record<string, string>;
+      spec: number | null;
+      storeBriefSpec1: string;
+      storeBriefSpec2: string;
+      answerBriefSpec2: string;
+      rule: string;
+    }[];
   }
   const dates = JSON.parse(readFileSync(new URL("validation/dates.json", VECTORS), "utf8")) as Dates;
 
@@ -131,6 +141,20 @@ describe("a brief's date", () => {
     }
     for (const entry of dates.writes) {
       assert.equal(written(dates.changelog.filter((known) => known.date <= entry.implements)), entry.protocol, entry.implements);
+    }
+  });
+
+  // The stub relay stands in for a real one in the CLI's tests, so it is held to the same cases a relay is.
+  test("the stub relay reads the version header and decides 426 as the request cases say", () => {
+    assert.ok(dates.requests.length > 10);
+    for (const entry of dates.requests) {
+      const req = { headers: Object.fromEntries(Object.entries(entry.headers).map(([name, value]) => [name.toLowerCase(), value])) };
+      const verdict = (briefSpec: number) => (needsUpgrade(req, briefSpec) ? "426" : "stored");
+      assert.deepEqual(
+        [requestSpec(req), verdict(1), verdict(2), verdict(2)],
+        [entry.spec, entry.storeBriefSpec1, entry.storeBriefSpec2, entry.answerBriefSpec2],
+        `${entry.name} (${entry.rule})`,
+      );
     }
   });
 });

@@ -16,6 +16,7 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 - Two checks that only a server that lies would fail are gone, as the spec's new trust model says: brief metadata that names another well-formed brief id is read as the brief asked for (the id must still have a brief id's shape, and the id printed is still always the one you gave), and an image upload is stored once the server answers `200`, without its receipt having to repeat the upload's id and size (any other `2xx` still fails the post). Nothing an honest server sends is handled differently.
 - The validation cases say the names reserved in a brief's content are reserved for a later entry of the protocol's changelog, where they said a later 1.x revision, as the specification now dates its changes instead of numbering revisions. No case's verdict changes, and nothing the CLI does changes.
 - References to the specification's files follow its new layout (`spec/wire.md`, `spec/protocol.md`, and `cli/README.md` for the CLI's command contract), in comments and documentation only. Nothing the CLI does, prints or writes changes.
+- The tests check the stub server they run the CLI against with the specification's cases for the version header: the spec version it gives each request's date, and when it answers `426`. Nothing the CLI does changes.
 
 ### Removed
 
