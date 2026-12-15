@@ -1,5 +1,5 @@
 {
-  "about": "Every derivation in spec/format.md and spec/pairing.md from one fixed root. Each key is HKDF-SHA256 of the key above it, with an empty salt, `info` as ASCII and 32 bytes out. Values are hex unless they are text. An implementation must reproduce all of it exactly.",
+  "about": "Every derivation in spec/wire.md and spec/pairing.md from one fixed root. Each key is HKDF-SHA256 of the key above it, with an empty salt, `info` as ASCII and 32 bytes out. Values are hex unless they are text. An implementation must reproduce all of it exactly.",
   "root": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "inbox": {
     "encryption": {
