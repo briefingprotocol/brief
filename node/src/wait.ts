@@ -39,7 +39,7 @@ export const STILL_WAITING = 2;
 export const CANCELLED = 3;
 
 // Opens the brief record first, then polls until the brief has a response or is cancelled
-// (cli/README.md, An agent-side client, "The brief record first"): a brief of a newer spec version, or a status this
+// (spec/clients.md, An agent-side client, "The brief record first"): a brief of a newer spec version, or a status this
 // CLI does not know, in the first metadata or any poll's, stops the wait before it fetches anything
 // else. `opened` runs once, the first time a poll has opened the brief record and found the brief
 // one this CLI can read: post --wait says it is waiting only then. Agents wait as long as it takes,

@@ -1,4 +1,4 @@
-// The welcome brief `brief pair` posts once it has saved the credential (cli/README.md, An agent-side client,
+// The welcome brief `brief pair` posts once it has saved the credential (cli/README.md, Commands,
 // `pair --token` and Saving): a tutorial of the swipes, posted by both ways of pairing, which then
 // waits on a terminal for the answer and attaches an outcome (terminal-welcome.ts), so the person
 // sees the loop close. Nothing here needs a terminal or a file, so a browser posts the same brief.

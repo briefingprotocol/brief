@@ -1,5 +1,5 @@
 // The steps of pairing a computer by QR code (spec/pairing.md, "Pairing a computer by QR code" and
-// "Pairing requests", and `pair` in cli/README.md, An agent-side client), apart from the terminal
+// "Pairing requests", and `pair` in cli/README.md, Commands), apart from the terminal
 // `brief pair` draws on (pair-code.ts), so a browser pairs with the same requests and refusals: leave
 // the one-time public key, poll for what the phone sealed to it, and register the environment with
 // the token inside it. The caller makes the key, draws the code, opens the seal and zeroes the key.

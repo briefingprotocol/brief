@@ -24,7 +24,7 @@ That is all a reader asks of a note an answer needs, and of the overall note a l
 
 ## A brief of a newer spec version
 
-An agent-side client fetches and opens a brief's brief record after reading its metadata and before it polls for a status, acts on one, or requests any other record, so a brief of a newer spec version stops it before it waits or fetches an answer ([CLI](../cli/README.md), "The brief record first").
+What an agent-side client does with such a brief is in [Clients](clients.md#an-agent-side-client), "The brief record first" and "A brief of a newer spec version".
 
 A response to a brief of a newer spec version is never accepted, whatever it holds: no rule the reader knows says what it means, so it is not checked against that content and nothing of it is shown or printed.
 
@@ -32,4 +32,4 @@ A response to a brief of a newer spec version is never accepted, whatever it hol
 
 ## An answer and a cancellation for one brief
 
-Both records can be valid for one brief: the person answers on the phone while the agent cancels. The server stores only the first and refuses the other (`409 cancelled`, `409 already_answered`), so only a server that lies can hold both. A brief counts as answered or cancelled only once the record for the status the server gave has opened. Holding one valid record is never taken as proof the other does not exist, and a `409`'s code is never taken as proof of either.
+Which record an agent-side client acts on when both are valid for one brief is in [Clients](clients.md#an-agent-side-client), "An answer and a cancellation for one brief".

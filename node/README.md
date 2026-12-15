@@ -2,7 +2,7 @@
 
 `brief` is the command-line client of the [Briefing Protocol](https://github.com/briefingprotocol/brief). A coding agent that needs a decision from a person writes a **brief** (a title, a short body and one **point** per decision, each with options and the agent's recommendation), posts it with `brief post`, and waits. The person answers every point on their phone in the Briefing Room app, and the agent gets the decisions and notes back as text.
 
-Its commands, flags, config and output follow the [command contract](../cli/README.md); how it fits a coding harness (`when`, `delay`, the delay setting, `install`, the hooks, the log, `--version`), which the spec leaves to each client, is in [docs/harness.md](docs/harness.md).
+Its commands, flags, config and output follow the [command contract](../cli/README.md); how it fits a coding harness (`when`, `delay`, the delay setting, `install`, the hooks, the log, `--version`), which the command contract leaves to each client, is in [docs/harness.md](docs/harness.md).
 
 Briefs are end-to-end encrypted: the CLI encrypts each brief and its images on this computer with the environment's credential, and the server only stores records it cannot decrypt.
 

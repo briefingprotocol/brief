@@ -73,7 +73,7 @@ async function runPair(args: string[]): Promise<void> {
 }
 
 // Everything printed from a record goes through one of these two, so its control characters reach
-// the terminal, or the agent reading --json, only as escapes (cli/README.md, An agent-side client).
+// the terminal, or the agent reading --json, only as escapes (spec/clients.md, An agent-side client).
 function printJson(value: unknown): void {
   console.log(printableJson(value));
 }
