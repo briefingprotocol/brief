@@ -316,7 +316,9 @@ impl Client {
             false,
             abort,
         )?;
-        let receipt = self.checked_json(
+        // A 200 is a stored upload: the relay is trusted to store what it accepted (spec/README.md,
+        // Trust model), so the receipt's fields are not read.
+        self.checked_json(
             receipt,
             &[200],
             About {
@@ -324,9 +326,6 @@ impl Client {
                 ..About::default()
             },
         )?;
-        if receipt["id"] != upload || receipt["size"].as_f64() != Some(size as f64) {
-            return Err(self.malformed());
-        }
         Ok(upload.to_owned())
     }
 
