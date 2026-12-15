@@ -385,6 +385,41 @@
       "plaintext": "eyJub3RlIjoiIiwicG9pbnRzIjpbeyJpZCI6InAxIiwib3B0aW9uIjoibzEiLCJub3RlIjoiIn0seyJpZCI6InAyIiwib3B0aW9ucyI6WyJvMSIsIm8yIl0sIm5vdGUiOiIifSx7ImlkIjoicDMiLCJvcHRpb24iOm51bGwsIm5vdGUiOiJTaGlwIGl0IHRvbW9ycm93LiJ9XX0=",
       "valid": false,
       "rule": "a response to a brief whose date is unsupported is never accepted, whatever it holds"
+    },
+    {
+      "name": "response-no-points-to-date-day-after-first-entry",
+      "brief": "date-day-after-first-entry",
+      "plaintext": "eyJub3RlIjoiIiwicG9pbnRzIjpbXX0=",
+      "valid": false,
+      "rule": "a response to a brief whose date is unsupported, or of a newer spec version, is never accepted, even one with no answers"
+    },
+    {
+      "name": "response-no-points-to-date-february-30",
+      "brief": "date-february-30",
+      "plaintext": "eyJub3RlIjoiIiwicG9pbnRzIjpbXX0=",
+      "valid": false,
+      "rule": "a response to a brief whose date is unsupported, or of a newer spec version, is never accepted, even one with no answers"
+    },
+    {
+      "name": "response-no-points-to-date-null",
+      "brief": "date-null",
+      "plaintext": "eyJub3RlIjoiIiwicG9pbnRzIjpbXX0=",
+      "valid": false,
+      "rule": "a response to a brief whose date is unsupported, or of a newer spec version, is never accepted, even one with no answers"
+    },
+    {
+      "name": "response-no-points-to-date-number",
+      "brief": "date-number",
+      "plaintext": "eyJub3RlIjoiIiwicG9pbnRzIjpbXX0=",
+      "valid": false,
+      "rule": "a response to a brief whose date is unsupported, or of a newer spec version, is never accepted, even one with no answers"
+    },
+    {
+      "name": "response-no-points-to-date-on-newer-spec-content",
+      "brief": "date-on-newer-spec-content",
+      "plaintext": "eyJub3RlIjoiIiwicG9pbnRzIjpbXX0=",
+      "valid": false,
+      "rule": "a response to a brief whose date is unsupported, or of a newer spec version, is never accepted, even one with no answers"
     }
   ],
   "changelog": [
