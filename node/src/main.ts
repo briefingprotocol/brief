@@ -363,6 +363,14 @@ function logError(err: unknown, exit: number): void {
   log("error", { command, exit, ...api, message });
 }
 
+// Output that can't be written is lost, whatever the error: a reader that has gone, as in
+// `brief list | head -1`, or a full disk. The command still does its work and exits as it would
+// have, as the native CLI's print macros have it, so don't narrow this to EPIPE. console drops only
+// a stream's first failed write: once that error has been emitted, a write in a later turn of the
+// event loop (after an await) emits another with no listener, which would end the process with a
+// stack trace and exit 1.
+for (const stream of [process.stdout, process.stderr]) stream.on("error", () => {});
+
 const argv = process.argv.slice(2);
 logTo(writeLogLine);
 main(argv).catch((err: unknown) => {

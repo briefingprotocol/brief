@@ -108,6 +108,8 @@ function run(
     nodeArgs?: string[];
     onSpawn?: (child: ChildProcess) => void;
     limitMs?: number;
+    // Output streams whose reader has gone before the command writes anything, as in `brief ... | head -0`.
+    closed?: ("stdout" | "stderr")[];
   } = {},
 ): Promise<Run> {
   const env = sanitisedEnv();
@@ -123,6 +125,7 @@ function run(
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
     child.stderr.on("data", (d) => (stderr += d));
+    for (const stream of opts.closed ?? []) child[stream].destroy();
     const limit = setTimeout(() => {
       child.kill("SIGKILL");
       // Never the arguments: one test passes a credential as one.
@@ -519,6 +522,21 @@ describe("pair", () => {
     assert.equal(JSON.parse(readFileSync(configFile(), "utf8")).apiUrl, stub.url);
     // Saved, so the other commands reach that server without the variable.
     assert.equal((await run(["list"], { env: { BRIEFING_API_URL: "" } })).code, 0);
+  });
+
+  test("output lost to a closed pipe changes nothing pairing saves or sends, or how it exits", async () => {
+    // pair --token writes again after the welcome brief's request, a later turn of the event loop
+    // than its first lines, which is where Node used to throw the lost write's EPIPE.
+    for (const closed of [["stdout"], ["stdout", "stderr"]] as const) {
+      rmSync(join(home, ".config"), { recursive: true, force: true });
+      const briefs = stub.briefs.size;
+      const result = await run(["pair", "--token"], { stdin: credential, closed: [...closed] });
+      assert.equal(result.code, 0, `${closed.join(" and ")} closed: ${result.stderr}`);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(JSON.parse(readFileSync(configFile(), "utf8")), { credential, apiUrl: stub.url, delay: "3m" });
+      assertSkill(join(home, ".claude", "skills", "brief"));
+      assert.equal(stub.briefs.size, briefs + 1);
+    }
   });
 
   test("a read error on standard input is an error, never the end of the input", async () => {
