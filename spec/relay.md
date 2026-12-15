@@ -115,7 +115,7 @@ The devices of the inbox, each a phone token. Every device has every right the f
 | `PUT /devices/current` `{ "name", "nameTag" }` | `200 Device`. Sets the caller's own name and tag. |
 | `DELETE /devices/:id` | `204`. The device's token stops working at once. |
 
-`/devices/current` takes `PUT` and `/devices/:id` takes `DELETE`, so any other method on either is `405 method_not_allowed`, with `Allow: PUT` and `Allow: DELETE`: a `PUT` to another device's id included. The one exception is `DELETE /devices/current`, which is `404 not_found` once the token has passed, since `current` is not a device id (below). `/devices/current/push` takes `PUT` and `DELETE`, so any other method is `405 method_not_allowed` with `Allow: PUT, DELETE`, and `/devices/:id/push` for any other id is `404 not_found`, whatever the method ([Push notifications](#push-notifications)).
+`/devices/current` takes `PUT` and `/devices/:id` takes `DELETE`, so any other method on either is `405 method_not_allowed`, with `Allow: PUT` and `Allow: DELETE`: a `PUT` to another device's id included. The one exception is `DELETE /devices/current`, which is `404 not_found` once the token has passed, since `current` is not a device id (below).
 
 ```jsonc
 {
@@ -134,82 +134,9 @@ The devices of the inbox, each a phone token. Every device has every right the f
 
 `DELETE /environments/:id` and `GET /environments` never take or list a device, nor these requests an environment.
 
-### Push notifications
+### Notifications
 
-Where each device is notified of a new brief, and of one that stopped waiting. A device has at most one registration, and only it can set or clear it.
-
-| Request | Result |
-|---|---|
-| `PUT /devices/current/push` `{ "token", "topic", "apnsEnvironment" }` | `204`. Registers where the caller's own device is notified, replacing what it had. `409 push_token_taken` when another device holds the token. |
-| `DELETE /devices/current/push` (no body; any body is ignored) | `204`. Clears the caller's own registration. With none to clear it is still `204`. |
-
-Both take a phone token; an environment's token is `403 forbidden`. Neither returns or lists a registration, and `Device` JSON ([Devices](#devices)) is unchanged: no request ever gives a push token out.
-
-`PUT /devices/current/push` in full:
-
-- The body is a JSON body like any other request's ([API](#relay-api)), not a plaintext: the [strict JSON rules](format.md#strict-json) and the rules of [Text](format.md#text) are for what a reader decrypts and don't apply to it, as they don't to `PUT /devices/current`.
-- `token` is the device's APNs token as lowercase hex, 1 to 200 bytes: an even number of characters from 2 to 400, each `0` to `9` or `a` to `f`, and nothing else, defined by these words as every form is ([Forms](format.md#encryption); `^(?:[0-9a-f]{2}){1,200}$` only illustrates it). Apple fixes no length, so the rule only bounds it.
-- `topic` is the app's bundle id, and must be one of the topics this server is configured to notify, compared exactly.
-- `apnsEnvironment` is `"sandbox"` or `"production"`: which APNs host issued the token. (Not `environment`, which in this spec means a place agents run.)
-- Anything else, unknown fields and a topic the server is not configured for included, is `422 invalid`. A body over the 4 KiB cap for JSON is `413 too_large`.
-- **One token belongs to one device row.** When any other row holds this token, in any inbox, the answer is `409 push_token_taken` and nothing changes: the server never moves a registration. The message says only that another device holds the token. This is a deliberate exception to inbox scoping, as the uniqueness of key ids and token hashes is ([Phone](#phone), "A key id is never reused"). A device that leaves an inbox releases its registration there first ([The devices during linking](pairing.md#the-devices-during-linking), step 6).
-- The same token again from the same device is `204`, and replaces the topic and the APNs environment.
-- A caller removed between its token's check and the write is `401 device_removed`, as for `PUT /devices/current`.
-- `DELETE` is not rate limited: it is one idempotent write, and a `429` to it would stop a device from joining an inbox.
-- Order of checks, as everywhere ([API](#relay-api)): the token (`401`, `403`), the rate limit (`429`), the size cap (`413`), the body (`422`), then the holder (`409`).
-
-#### The new-brief notification
-
-Sent when `PUT /briefs/:id` answers `201` (a `200` retry sends nothing), once to each live device of the brief's inbox that has a registration whose topic the server is configured for, after the reply to the CLI has gone out. For each:
-
-- `POST /3/device/<token>` over HTTP/2 to `api.sandbox.push.apple.com` for `sandbox`, `api.push.apple.com` for `production`
-- `authorization: bearer <provider token>`, `apns-push-type: alert`, `apns-priority: 10`, `apns-topic`: the registration's topic, `apns-collapse-id`: the brief id, `apns-expiration`: 24 hours after sending, in seconds since 1970
-
-```json
-{
-  "aps": {
-    "alert": { "title": "A brief is waiting" },
-    "sound": "default",
-    "badge": 1,
-    "mutable-content": 1
-  },
-  "briefId": "br_8f3k2m9xq4tz5w7n1c6v"
-}
-```
-
-Its id is `vectors/briefs/brief-waiting.json`'s. `badge` is the inbox's waiting count, `waiting` as a phone's `GET /briefs` gives it, read when the alert is sent: the brief just stored counts, and so do briefs set aside, briefs this phone can't read and briefs of a removed environment. If that count is 0 (the brief stopped waiting before it was read), `badge` is left out: no push carries a badge of 0 ([The stopped-waiting notification](#the-stopped-waiting-notification) says why). The push carries nothing a brief says, and not the environment's name either: iOS draws the alert without running the app, so a name the server wrote would reach the lock screen without its tag being checked ([The name tag](format.md#the-name-tag)). `mutable-content` lets a notification extension in the app replace the alert's words on the phone before iOS shows them, and the app's shows the brief's title there, read and checked on the phone ([The notification extension](clients.md#the-notification-extension)); an app without one shows the alert as sent.
-
-- **Best effort.** No retries, and a failure never changes the reply to `PUT /briefs/:id`. A brief nobody was notified of shows at the app's next refresh.
-- **Dead registrations.** The server clears a registration when APNs answers `410` (`Unregistered` or `ExpiredToken`), unless the device registered again after the `timestamp` the `410` gives (milliseconds since 1970), or `400` with `BadDeviceToken` or `DeviceTokenNotForTopic`. It clears only the exact registration it sent to, its token, topic and APNs environment: a device that registered meanwhile, a new token or the same one with another topic or APNs environment, keeps what it registered. Any other answer is logged and the registration kept.
-- **A removed device** is left out when the recipients are chosen, and that choice is the cutoff: a device removed after it can still be sent the alert, and an alert APNs accepted can still arrive. Such an alert tells it what any alert carries: that a brief arrived in the inbox, when, the brief's id and the inbox's waiting count, never anything the brief says. Its id is only a hint, which the app resolves under whatever inbox it holds then. A device leaving the inbox by linking can likewise be sent a notification chosen before its release ([The devices during linking](pairing.md#the-devices-during-linking), step 6). The same holds for the stopped-waiting notification below.
-
-#### The stopped-waiting notification
-
-Sent when a brief stops waiting: when `POST /briefs/:id/answer` stores its answer, or `POST /briefs/:id/cancellation` its cancellation, for the first time. A retry that returns the brief unchanged sends nothing. It goes once to each live device of the inbox that has a registration whose topic the server is configured for, except, for an answer, the device whose token sent it; a cancellation comes from an environment, so every device gets it. It is one event for both, and never says whether the brief was answered or cancelled; who receives it does, since only an answer leaves a device out. After the reply has gone out, the server reads the inbox's waiting count, as for the new-brief notification, and sends:
-
-- `authorization`, `apns-push-type: alert` and `apns-topic` as for the new-brief notification; `apns-priority: 10`, so APNs sends it at once (at 5 APNs holds a push until it suits the phone, and with expiration 0 a held push is dropped); `apns-collapse-id`: the brief id, so it replaces on the phone a delivered new-brief alert for the same brief; `apns-expiration: 0`, so APNs tries once and stores nothing for a phone that is offline (APNs stores one notification per app, and a stored replacement would push out a stored new-brief alert)
-
-```json
-{
-  "aps": {
-    "alert": { "title": "Open Briefing Room to see where this brief stands" },
-    "interruption-level": "passive",
-    "badge": 1,
-    "mutable-content": 1
-  },
-  "briefId": "br_2c7h5n9d3w8k4m6t1x9q"
-}
-```
-
-Its id is `vectors/briefs/brief-done.json`'s. Its words are fixed and written by the server: they claim nothing the phone hasn't checked, since `status` is the server's word. It is passive, with no sound: on the phone a replacement shows no banner, plays no sound and doesn't wake the screen, for all its priority 10. `mutable-content` lets the app's [notification extension](clients.md#the-notification-extension) show the brief's title and how it stopped in place of these words, once it has opened the record that ended the wait on the phone; these words are what shows when it can't, and what an app without an extension shows. `badge` is the count while briefs are still waiting. A tap opens the brief as for the new-brief notification: from History once it has stopped waiting.
-
-When nothing is waiting, the same push with no `badge` key. No push carries a badge of 0: a badge going to 0 clears every delivered notification of the app, and APNs may deliver pushes out of order, so a late 0 would clear a newer brief's alert and show 0 while that brief waits. A push that only badges runs no code on the phone, so nothing there could check it first. The icon instead keeps its last count until the next new-brief alert, which carries the current count, or until the app next applies a list; the device that answered sets its own badge from the list that follows its answer.
-
-- **Best effort**, as the new-brief notification is: no retries, a failure never changes the reply, and dead registrations are cleared the same way. An offline phone misses it; the next new-brief alert or the app's next list puts the badge right.
-- **A collapse id only replaces or adds.** Where the new-brief alert was dismissed, opened or never arrived, the notification adds an entry for a brief that has stopped waiting.
-- **The badge converges, and can be wrong until it does.** The count is read before sending and APNs may hold, reorder or drop pushes, so a badge can show an old count, by more than one, until the next push arrives or the app applies a list; once nothing waits, it shows the last count it was sent until then.
-
-- Nothing else sends a notification: only the new-brief notification and the stopped-waiting notification.
+A relay may notify an inbox's devices by means outside this spec; a notification carries nothing a brief says and no unverified name, and a client never takes a status from one.
 
 ### Agent
 
