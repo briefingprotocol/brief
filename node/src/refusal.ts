@@ -157,11 +157,6 @@ export function refusal(status: number, code: string | undefined, asker: Asker):
   return said(`${capital(asker.server.name)} answered ${status}.`, "Try again, and tell the user if it keeps happening.");
 }
 
-// A response's Briefing-Protocol-Spec above the CLI's own (api.ts, sayIfBehind). The command carries on.
-export const behind = (server: number, cli: number) =>
-  `brief: This CLI may be out of date: the server speaks spec ${server}, and this CLI speaks ${cli}. ` +
-  "Once this command is done, stop and tell the user, who decides whether to update the brief CLI.";
-
 // What to check, then to try again, as a command that stops with it ends.
 const checkThenTryAgain = (server: ApiAddress, subject: "it" | "the server") =>
   `${checkServer(server, subject)}${isDefault(server) ? " and" : ", then"} try again.`;
@@ -187,8 +182,9 @@ export const recordDidNotOpen = (briefId: string | undefined, what: string, why:
   `${briefId ? `Brief ${briefId}` : "A brief this environment listed"} can't be read: its ${what} record did not open, so nothing from it is shown. ${why}`;
 
 /**
- * A brief of a newer spec version than this CLI's, or with a status it does not know: nothing of it is
- * read, since no rule this CLI knows says what it means. Never how to update, as for a newer server.
+ * A brief of a newer spec version than this CLI's, of a date it does not support, or with a status it
+ * does not know: nothing of it is read, since no rule this CLI knows says what it means. Never how to
+ * update: a server can send anything, and an agent told to run an installer would run what it serves.
  * One sentence: it is all a stop prints.
  */
 export const tooOldToRead = (briefId: string) =>

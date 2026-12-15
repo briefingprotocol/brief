@@ -7,7 +7,7 @@
 // Nothing a server sends is ever passed on: no message, no address, no other text from a reply. Every
 // message is the CLI's own, chosen by the step, the status and the spec's error codes; a caller with
 // other words chooses them by the step and by `CodeExpired`.
-import { SPEC, SPEC_HEADER, JSON_CAP, REQUEST_MS, delaySeconds, errorCodeOf, parseJson, readCapped, sayIfBehind } from "./api.ts";
+import { VERSION_HEADERS, JSON_CAP, REQUEST_MS, delaySeconds, errorCodeOf, parseJson, readCapped } from "./api.ts";
 import { pairingKeyHash, pairingLink, pairingPayload, type Credential } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
 import { log } from "./log.ts";
@@ -103,11 +103,11 @@ async function pairingRequest(
   server: ApiAddress,
   method: "GET" | "POST" | "PUT",
   path: string,
-  options: { body?: { key: string }; token?: string; deadline?: Deadline; limitMs?: number; tellIfBehind?: boolean; stop?: AbortSignal } = {},
+  options: { body?: { key: string }; token?: string; deadline?: Deadline; limitMs?: number; stop?: AbortSignal } = {},
 ): Promise<Reply> {
   const { deadline } = options;
   if (deadline?.expired()) return { kind: "expired" };
-  const headers: Record<string, string> = { [SPEC_HEADER]: String(SPEC) };
+  const headers: Record<string, string> = { ...VERSION_HEADERS };
   if (options.body) headers["content-type"] = "application/json";
   if (options.token) headers.authorization = `Bearer ${options.token}`;
   const timeout = AbortSignal.timeout(Math.max(1, Math.ceil(Math.min(REQUEST_MS, options.limitMs ?? Infinity))));
@@ -117,9 +117,6 @@ async function pairingRequest(
   const late = (reply: Reply): Reply => (deadline?.expired() ? { kind: "expired" } : reply);
   try {
     const res = await fetch(`${server.url}/api/v1${path}`, { method, headers, body: JSON.stringify(options.body), redirect: "manual", signal });
-    // Only before drawing: the sentence takes four rows at 80 columns, and under the code it would
-    // scroll the code away. The welcome brief's request says it anyway once pairing is done.
-    if (options.tellIfBehind) sayIfBehind(res);
     if (res.status >= 300 && res.status < 400) {
       void res.body?.cancel().catch(() => {});
       return late({ kind: "redirect", status: res.status });
@@ -211,7 +208,6 @@ export async function leaveKey(server: ApiAddress, id: string, key: Buffer, dead
       body: { key: key.toString("base64url") },
       deadline,
       limitMs: LEAVE_KEY_REQUEST_MS,
-      tellIfBehind: true,
       stop,
     });
     if (stop.aborted) return;

@@ -7,10 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import type { Meta } from "../src/api.ts";
-import { CryptoError, openOwnBrief } from "../src/crypto.ts";
+import { CONTENT_SPEC, CryptoError, openOwnBrief } from "../src/crypto.ts";
 import { CliError } from "../src/errors.ts";
 import { makeCredential, newKeyId, newRoot, newServerToken } from "../src/crypto-device.ts";
-import { readCancellation, readContent, readOutcome, readResponse } from "../src/plaintext.ts";
+import { ENTRIES, WRITES, entryFor, written, type Entry } from "../src/changelog.ts";
+import { readCancellation, readContent, readOutcome, readResponse, readsDecisions } from "../src/plaintext.ts";
 import { sendBrief, type BriefPoster } from "../src/post.ts";
 import { StrictJsonError, parseStrictJson } from "../src/strict-json.ts";
 import { checkCancelReason, checkOutcomeText } from "../src/validate.ts";
@@ -60,6 +61,77 @@ describe("the validation cases", () => {
       .filter((entry) => accepts(entry, byName) !== entry.valid)
       .map((entry) => `${entry.name}: ${entry.valid ? "refused" : "accepted"} (${entry.rule})`);
     assert.deepEqual(wrong, []);
+  });
+});
+
+describe("a brief's date", () => {
+  interface Dates {
+    entries: string[];
+    content: { name: string; plaintext: string; valid: boolean; decision?: string; rule: string }[];
+    responses: { name: string; brief: string; plaintext: string; valid: boolean; rule: string }[];
+    changelog: (Entry & { spec: number })[];
+    resolve: { protocol: string | null; decision: string; rule: string }[];
+    writes: { implements: string; protocol: string }[];
+  }
+  const dates = JSON.parse(readFileSync(new URL("validation/dates.json", VECTORS), "utf8")) as Dates;
+
+  // What the reader makes of a content: refused, or the entry it is read under, `unsupported`, or `newer-spec`.
+  function decision(plaintext: Buffer): string {
+    let content;
+    try {
+      content = readContent(plaintext);
+    } catch (err) {
+      if (err instanceof CryptoError && err.refusal === "plaintext") return "refused";
+      throw err;
+    }
+    if (content.spec > CONTENT_SPEC) return "newer-spec";
+    if (!readsDecisions(content)) return "unsupported";
+    // Which entry is the reader's to say only when there are several: its `protocol`, as entryFor reads it.
+    const { protocol } = parseStrictJson(plaintext) as { protocol?: unknown };
+    return entryFor(protocol) ?? "entryFor disagrees with the reader";
+  }
+
+  test("the cases are for exactly the entries this CLI implements", () => {
+    assert.deepEqual(dates.entries, ENTRIES.map((entry) => entry.date));
+    assert.equal(WRITES, written(ENTRIES));
+  });
+
+  test("the reader gives every content case its verdict and its decision, and every response case its verdict", () => {
+    assert.ok(dates.content.length > 40);
+    const wrong = dates.content
+      .filter((entry) => decision(Buffer.from(entry.plaintext, "base64")) !== (entry.valid ? entry.decision : "refused"))
+      .map((entry) => `${entry.name}: ${decision(Buffer.from(entry.plaintext, "base64"))} (${entry.rule})`);
+    assert.deepEqual(wrong, []);
+
+    const byName = new Map(dates.content.map((entry) => [entry.name, entry]));
+    for (const entry of dates.responses) {
+      const content = readContent(Buffer.from(byName.get(entry.brief)!.plaintext, "base64"));
+      let accepted = true;
+      try {
+        readResponse(Buffer.from(entry.plaintext, "base64"), content);
+      } catch (err) {
+        if (!(err instanceof CryptoError && err.refusal === "plaintext")) throw err;
+        accepted = false;
+      }
+      assert.equal(accepted, entry.valid, `${entry.name} (${entry.rule})`);
+    }
+  });
+
+  test("an unsupported date leaves a content its kept fields alone, as a newer spec version does", () => {
+    const later = dates.content.find((entry) => entry.decision === "unsupported")!;
+    const content = readContent(Buffer.from(later.plaintext, "base64"));
+    assert.deepEqual([content.body, content.branch, content.points, content.unsupportedDate], ["", null, [], true]);
+    assert.ok(content.title.length > 0);
+  });
+
+  test("finds the entry a date is read under, and the date a writer writes, in a made-up changelog", () => {
+    for (const entry of dates.resolve) {
+      const protocol = entry.protocol === null ? undefined : JSON.parse(entry.protocol);
+      assert.equal(entryFor(protocol, dates.changelog) ?? "unsupported", entry.decision, `${entry.protocol} (${entry.rule})`);
+    }
+    for (const entry of dates.writes) {
+      assert.equal(written(dates.changelog.filter((known) => known.date <= entry.implements)), entry.protocol, entry.implements);
+    }
   });
 });
 
@@ -139,6 +211,14 @@ describe("the writer and its own reader", () => {
     const input = JSON.parse(readFileSync(new URL("new-brief.json", BRIEFS), "utf8"));
     const content = await sealedAndRead(input, new URL(".", BRIEFS).pathname);
     assert.equal(content.title, input.title);
+  });
+
+  test("every brief declares the date of the newest entry that changed the decision rules, right after its spec version", async () => {
+    const server = poster();
+    await sendBrief(server, JSON.parse(readFileSync(new URL("new-brief.json", BRIEFS), "utf8")), new URL(".", BRIEFS).pathname);
+    const plaintext = openOwnBrief(server.credential, server.stored!.id, server.stored!.record);
+    assert.ok(plaintext.toString("utf8").startsWith(`{"spec":1,"protocol":${JSON.stringify(WRITES)},"title":`));
+    assert.ok(readsDecisions(readContent(plaintext)));
   });
 
   test("a brief at every limit is accepted once sealed", async () => {

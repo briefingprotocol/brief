@@ -186,9 +186,9 @@ const commands: Record<string, Command> = {
     options: { json },
     positionals: [0, 0],
     async run(_, flags) {
-      const briefs = await authedApi().listBriefs();
-      if (flags.json) printJson(briefs);
-      else printText(formatList(briefs));
+      const rows = await authedApi().listBriefs();
+      if (flags.json) printJson(rows.map(({ brief }) => brief));
+      else printText(formatList(rows));
     },
   },
 

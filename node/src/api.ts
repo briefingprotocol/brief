@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { UNKNOWN_STATUS, type Brief, type BriefResponse, type Content, type ListedBrief, type Status } from "./brief.ts";
+import { UNKNOWN_STATUS, type Brief, type BriefResponse, type Content, type ListedBrief, type ListedRow, type Status } from "./brief.ts";
+import { NEWEST } from "./changelog.ts";
 import type { ApiAddress } from "./server.ts";
 import {
   CONTENT_SPEC,
@@ -18,9 +19,8 @@ import {
   type Credential,
 } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
-import { isUploadId, readCancellation, readContent, readOutcome, readResponse } from "./plaintext.ts";
+import { isUploadId, readCancellation, readContent, readOutcome, readResponse, readsDecisions } from "./plaintext.ts";
 import {
-  behind,
   noReplyInTime,
   notWhatItShouldBe,
   outcomeNotFetched,
@@ -31,29 +31,21 @@ import {
   type Asker,
 } from "./refusal.ts";
 
-// The spec version this CLI was built against (spec/README.md, Spec version). Every request says
-// it, and every response says the server's.
+// The spec version this CLI was built against (spec/README.md, Spec version).
 export const SPEC = 1;
-export const SPEC_HEADER = "Briefing-Protocol-Spec";
+
+// What every request says of the protocol, pairing's included (spec/relay.md, The version header): the
+// newest changelog entry this CLI implements, and the spec version beside it for relays made before
+// the changelog. Nothing is read of what a response says: a server that needs a newer CLI answers 426.
+export const VERSION_HEADERS: Readonly<Record<string, string>> = {
+  "Briefing-Protocol-Version": NEWEST,
+  "Briefing-Protocol-Spec": String(SPEC),
+};
 const BRIEF_SPEC_HEADER = "Briefing-Protocol-Brief-Spec";
 const RECORD_TYPE = "application/octet-stream";
 
 // How many briefs list asks for (`GET /briefs?newest=n`), opens and prints.
 const LIST_LIMIT = 20;
-
-// Said once per command, however many requests it makes: a wait polls for hours.
-let saidBehind = false;
-
-// The CLI and the skill stay as installed, so a newer server is the only sign they are behind.
-// stderr only: stdout is what agents parse.
-export function sayIfBehind(res: Response): void {
-  // Digits only, so what is printed is a number and nothing else the server wrote.
-  const header = res.headers.get(SPEC_HEADER) ?? "";
-  const server = /^[0-9]{1,9}$/.test(header) ? Number(header) : 0;
-  if (saidBehind || server <= SPEC) return;
-  saidBehind = true;
-  console.error(behind(server, SPEC));
-}
 
 // The spec's form, ISO 8601 in UTC with whole seconds, on a date that exists.
 const timestamp = z
@@ -304,12 +296,12 @@ export class Api {
   }
 
   /**
-   * The rest of the metadata, once the brief record has opened. A brief of a newer spec version, or a
-   * status this CLI does not know, stops the command: no rule it knows says what that brief, or its
-   * answer, means.
+   * The rest of the metadata, once the brief record has opened. A brief of a newer spec version or of
+   * a date this CLI does not support, or a status it does not know, stops the command: no rule it
+   * knows says what that brief, or its answer, means.
    */
   readable(id: string, kept: KeptMeta, opened: OpenedBrief): Meta {
-    if (opened.content.spec > CONTENT_SPEC || !STATUSES.includes(kept.status as Status)) {
+    if (!readsDecisions(opened.content) || !STATUSES.includes(kept.status as Status)) {
       throw new CliError(tooOldToRead(id), { logMessage: "This CLI is too old to read the brief." });
     }
     return this.check(metaSchema, kept.reply);
@@ -382,10 +374,10 @@ export class Api {
 
   /**
    * The newest briefs this environment stored, of any status, in the order the server gives them,
-   * each with its brief record opened. No answers are fetched. A brief from a later spec version has
-   * only the fields every spec version keeps, and no points.
+   * each with its brief record opened. No answers are fetched. A brief from a later spec version, or
+   * of a date this CLI does not support, has only the fields every spec version keeps, and no points.
    */
-  async listBriefs(): Promise<ListedBrief[]> {
+  async listBriefs(): Promise<ListedRow[]> {
     // The plain list holds the briefs that have waited longest before the newest others, so it is
     // not the newest when more than 500 wait: `newest` asks for exactly those.
     const { briefs } = this.check(listSchema, await this.request("GET", `/briefs?newest=${LIST_LIMIT}`));
@@ -403,8 +395,8 @@ export class Api {
         const known = STATUSES.includes(status as Status);
         const meta = this.check(known && content.spec <= CONTENT_SPEC ? metaSchema : unfamiliarMetaSchema, row);
         const listed = { ...meta, status: known ? (status as Status) : UNKNOWN_STATUS } satisfies { status: ListedBrief["status"] };
-        const { cancelReason, response, outcome, ...rest } = assemble(id, listed, content, this.environmentName);
-        return rest;
+        const { cancelReason, response, outcome, ...brief } = assemble(id, listed, content, this.environmentName);
+        return { brief, readable: readsDecisions(content) };
       }),
     );
   }
@@ -514,7 +506,7 @@ export class Api {
     } = {},
   ): Promise<unknown> {
     const headers: Record<string, string> = {
-      [SPEC_HEADER]: String(SPEC),
+      ...VERSION_HEADERS,
       authorization: `Bearer ${this.credential.serverToken}`,
       ...options.headers,
     };
@@ -543,7 +535,6 @@ export class Api {
       } catch {
         throw this.unreachable(controller.signal.aborted, byDeadline);
       }
-      sayIfBehind(res);
       if (res.status >= 300 && res.status < 400) {
         void res.body?.cancel().catch(() => {});
         throw this.failure(res, undefined, options.about);

@@ -1,6 +1,5 @@
 // The brief as spec/format.md's "The brief" defines it: put together from the server's
 // metadata and the records the CLI opened. What --json prints, and the text agents read.
-import { CONTENT_SPEC } from "./crypto.ts";
 import { printable } from "./text.ts";
 import type { ImageType, Select } from "./plaintext.ts";
 
@@ -37,7 +36,7 @@ export interface Point {
   options: Option[];
 }
 
-// What the brief record holds.
+// What the brief record holds, but its `protocol`, which send.ts writes and plaintext.ts reads.
 export interface Content {
   spec: number;
   title: string;
@@ -46,6 +45,9 @@ export interface Content {
   branch: string | null;
   agent: string | null;
   points: Point[];
+  // Set by the reader alone, when the brief's date is one this CLI does not support: then body,
+  // branch and points are left empty, as for a newer spec version (plaintext.ts, readsDecisions).
+  unsupportedDate?: true;
 }
 
 // `option` on a point with select "one", `options` on one with select "many".
@@ -94,6 +96,12 @@ export interface Brief {
 
 // What list prints: it opens only the brief record, so there is no response, outcome or reason.
 export type ListedBrief = Omit<Brief, "response" | "outcome" | "cancelReason" | "status"> & { status: Status | typeof UNKNOWN_STATUS };
+
+// A row of list: the brief, and whether this CLI reads its decisions, which `--json` does not print.
+export interface ListedRow {
+  brief: ListedBrief;
+  readable: boolean;
+}
 
 // Continuation lines of a multi-line note line up under its first line.
 function labelled(label: string, text: string): string {
@@ -164,15 +172,15 @@ export function formatWaiting(brief: Brief, now = new Date()): string {
   return lines.join("\n");
 }
 
-export function formatList(briefs: ListedBrief[], now = new Date()): string {
-  if (briefs.length === 0) return "No briefs yet.";
+export function formatList(listed: ListedRow[], now = new Date()): string {
+  if (listed.length === 0) return "No briefs yet.";
   // Escaped before the columns are measured, so a control character in a repo can't shift them.
-  const rows = briefs.map((b) => [
+  const rows = listed.map(({ brief: b, readable }) => [
     b.id,
     b.status,
     ago(b.createdAt, now),
     printable(b.repo ?? ""),
-    printable(b.spec > CONTENT_SPEC ? `${b.title} (this CLI is too old to read the rest)` : b.title),
+    printable(readable ? b.title : `${b.title} (this CLI is too old to read the rest)`),
   ]);
   const widths = [0, 1, 2, 3].map((col) => Math.max(...rows.map((r) => r[col].length)));
   return rows.map((r) => r.map((cell, col) => (col < 4 ? cell.padEnd(widths[col]) : cell)).join("  ")).join("\n");

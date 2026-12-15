@@ -8,6 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { ENTRIES, isDate } from "../src/changelog.ts";
 
 export type Status = "waiting" | "answered" | "done" | "cancelled";
 
@@ -159,8 +160,10 @@ export class StubServer {
   }[] = [];
   // Every key id and token hash ever registered: neither is ever taken again.
   private readonly registered = new Set<string>();
-  // The spec version the server says it speaks on every API response, as the server does.
+  // What the server says of itself on every API response, as the server does: Briefing-Protocol-Spec,
+  // and the newest entry it implements in full as Briefing-Protocol-Version. No client reads either.
   spec = 1;
+  date = ENTRIES[ENTRIES.length - 1].date;
   readonly getFailures: GetFailure[] = [];
   // brief id -> [metadata polls left before it is answered, the answer record to store then]
   readonly answerAfter = new Map<string, [number, Buffer]>();
@@ -238,6 +241,7 @@ export class StubServer {
     }
 
     res.setHeader("briefing-protocol-spec", String(this.spec));
+    res.setHeader("briefing-protocol-version", this.date);
     const route = path.replace(/^\/api\/v1/, "");
     await this.onRequest?.(req.method!, route);
     const slow = this.slow.find((s) => s.path.test(route));
@@ -447,6 +451,8 @@ export class StubServer {
       if (!phoneInbox) return forbidden();
       const problem = checkRecord(body, "answer", brief.environment.keyId, brief.id);
       if (problem) return error(res, problem[0], problem[1], problem[2]);
+      const speaks = requestSpec(req);
+      if (speaks !== null && brief.spec > speaks) return upgradeRequired(res);
       if (brief.status === "cancelled") return error(res, 409, "cancelled", "The agent withdrew this brief.");
       if (brief.status !== "waiting") return error(res, 409, "already_answered", "This brief has already been answered.");
       this.storeAnswer(brief, body);
@@ -635,10 +641,9 @@ export class StubServer {
   private storeBrief(req: IncomingMessage, res: ServerResponse, environment: Environment, id: string, record: Buffer): void {
     if (!BRIEF_ID.test(id)) return invalid(res, "The brief id must be br_ and 20 lowercase letters and digits.");
     const declared = String(req.headers["briefing-protocol-brief-spec"] ?? "");
-    const speaks = Number(req.headers["briefing-protocol-spec"] ?? 1);
-    if (!/^[1-9][0-9]*$/.test(declared) || Number(declared) > speaks) {
-      return invalid(res, "`Briefing-Protocol-Brief-Spec` must be a whole number no higher than the request's spec version.");
-    }
+    if (!/^[1-9][0-9]*$/.test(declared)) return invalid(res, "`Briefing-Protocol-Brief-Spec` must be a positive whole number.");
+    const speaks = requestSpec(req);
+    if (speaks !== null && Number(declared) > speaks) return upgradeRequired(res);
     const problem = checkRecord(record, "record", environment.keyId, id);
     if (problem) return error(res, problem[0], problem[1], problem[2]);
     const existing = this.briefs.get(id);
@@ -731,6 +736,19 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+// The spec version of the request's date (spec/relay.md, The version header): a date this stub can't
+// read, or none, is the first entry's, and null is a client newer than every entry it knows, which it
+// refuses no 426 for its spec version. Briefing-Protocol-Spec is never read. Every entry so far is of
+// spec version 1. Node joins a header sent twice with ", ", which is not a date.
+export function requestSpec(req: Pick<IncomingMessage, "headers">): number | null {
+  const date = req.headers["briefing-protocol-version"];
+  return isDate(date) && date > ENTRIES[ENTRIES.length - 1].date ? null : 1;
+}
+
+function upgradeRequired(res: ServerResponse): void {
+  error(res, 426, "upgrade_required", "Update the brief CLI: this needs a newer spec version.");
 }
 
 function invalid(res: ServerResponse, message: string): void {
