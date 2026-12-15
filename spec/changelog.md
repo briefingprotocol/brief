@@ -11,6 +11,30 @@ The one history of the Briefing Protocol, newest entry first. Part of [the spec]
 - **An entry is not edited once published**, but to fix a typo. A later entry says what it changes of an earlier one.
 - **Where a date is used.** A brief's content declares one as `protocol` ([The brief's date](protocol.md#the-briefs-date)). A request and a response carry one in `Briefing-Protocol-Version`: on a request the latest entry the client implements, on a response the latest whose relay requirements the relay implements in full ([The version header](relay.md#the-version-header)).
 
+## 2026-12-16
+
+In force: spec version 1, record version `0x01`, credential prefix `bpk1_`, pairing link version `0x01`, which the invite link shares. Each object of sharing that has a version byte of its own is at `0x01` ([Size and version](sharing.md#size-and-version)).
+
+Sharing becomes part of the protocol: a person shares a waiting brief with a contact, who replies with a signed signoff ([Sharing](sharing.md)). Nothing of the first entry changes: no record, key, label, request or check of it, and nothing migrates. It asks nothing of an agent-side client.
+
+### Decision rules
+
+Unchanged. A brief is answered once, by the owner's ordinary answer, which alone closes it, and its response, outcome and cancellation are written and read as the first entry says. A signoff, the owner's included, is never an answer record; what a signoff may hold and how it is read are sharing's own rules ([The signoff's response](sharing.md#the-signoffs-response)). So a brief's `protocol` stays `2026-12-15`, the newest entry that changed the decision rules.
+
+### Relay
+
+- The requests of [Sharing requests](sharing.md#sharing-requests), for a phone token only: `GET /sharing` and `GET /sharing/sent`; `PUT /keys` and `GET /keys/:address`; `PUT /profile` and `GET /profiles/:address`; `GET /contacts`, `PUT` and `DELETE /contacts/:address`; `POST` and `GET /invites`, `DELETE /invites/:id`, `GET /invites/:id/signed`, `GET /invites/:id/pending`, `PUT` and `GET /invites/:id/acceptance`, and `PUT /invites/:id/admission`; `PUT /briefs/:id/shares/:address` and `GET /briefs/:id/shares`; `PUT` and `GET /briefs/:id/signoffs`; `PUT` and `GET /briefs/:id/passed-on`; and `GET /shared-briefs`, `GET /shared-briefs/:id`, its `record` and its `uploads/:uploadId`. Each answered as that section says, with its conditional writes (`428 precondition_required`, `409 precondition_failed`), its codes, and the checks only the relay makes.
+- `Briefing-Room-Extensions: sharing` on every response of those requests, and `Briefing-Room-Accepted-By` on the acceptance a relay serves.
+- The phone poll's four more markers, `shares`, `signoffs`, `contacts` and `invites` ([Phone](relay.md#phone)).
+
+### Message format
+
+Spec version 1, unchanged: a brief's content, response, outcome and cancellation hold what they held. Added beside them, inside sharing's own records and read by no client of the first entry: the JSON payloads of a share, a signoff, a passed-on record, a profile and a contact-book entry ([JSON payloads](sharing.md#json-payloads)).
+
+### Wire
+
+Record version `0x01`: four more record types under the brief's header, `0x06` share, `0x07` signoff, `0x08` card slip and `0x09` passed-on. The published pair, signer, address and card; the profile, contact-book entry, signed invite, pending invite and acceptance, each at version `0x01`. Signatures by the inbox signing key, ML-DSA-87, over counted statements under six purposes. Keys derived from the root, the brief key, the shared key and an invite secret under labels that start `briefingprotocol/v1/`, every one listed in [Labels](wire.md#labels). Pairing link version `0x01`: purpose `0x03`, an invite, under the prefix `https://briefingroom.dev/invite#` ([The invite link](sharing.md#the-invite-link)).
+
 ## 2026-12-15
 
 In force: spec version 1, record version `0x01`, credential prefix `bpk1_`, pairing link version `0x01`.
