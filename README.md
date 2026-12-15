@@ -13,17 +13,17 @@ The Briefing Protocol lets a coding agent that is blocked on a decision ask a pe
 
 The agent writes a **brief**: a title, a short body, and one **point** per decision, each with context, screenshots, options and the agent's recommendation. The person reads it on their phone, decides every point, adds notes if they like, and sends their answers together. The agent reads the answers as text and carries on, and can report back what it did.
 
-This repository holds the protocol's specification and its open client side: the `brief` command-line tool that agents run, the Rust core that seals and opens its records, the agent skill that tells them when and how to use it, and the test vectors every implementation is checked against.
+This repository holds the protocol's specification and its open client side: the `brief` command-line tool that agents run, the Rust core that encrypts and decrypts its records, the agent skill that tells them when and how to use it, and the test vectors every implementation is checked against.
 
 ## Briefing Room
 
 [Briefing Room](https://briefingroom.dev) is the iOS app and hosted service where people receive and answer briefs. It is separate from this repository. The CLI here talks to the Briefing Room server by default.
 
-Briefs are sealed on the agent's computer with a credential the app makes, and opened on the person's devices. The server stores and relays records it cannot read. The key exchange is X-Wing, a hybrid of ML-KEM-768 and X25519, so a record captured today stays protected if a quantum computer later breaks X25519.
+Briefs are encrypted on the agent's computer with a credential the app makes, and decrypted on the person's devices. The server stores and relays records it cannot read. The key exchange is X-Wing, a hybrid of ML-KEM-768 and X25519, so a record captured today stays protected if a quantum computer later breaks X25519.
 
 ## Status
 
-Early. The specification is at 1.0, the CLI at 0.1.1, and the formats may still change. The specification in [`spec/`](spec) is the authority: the Node CLI is one implementation of it, and the vectors in [`vectors/`](vectors) are worked values every implementation is checked against.
+Early. The specification is at 1.0, the CLI at 0.1.2, and the formats may still change. The specification in [`spec/`](spec) is the authority: the Node CLI is one implementation of it, and the vectors in [`vectors/`](vectors) are worked values every implementation is checked against.
 
 ## Install
 

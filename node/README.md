@@ -4,7 +4,7 @@
 
 Its commands, flags, config and output follow the [spec](../spec/clients.md#an-agent-side-client); how it fits a coding harness (`when`, `delay`, the delay setting, `install`, the hooks, the log, `--version`), which the spec leaves to each client, is in [docs/harness.md](docs/harness.md).
 
-Briefs are end-to-end encrypted: the CLI seals each brief and its images on this computer with the environment's credential, and the server only stores records it cannot open.
+Briefs are end-to-end encrypted: the CLI encrypts each brief and its images on this computer with the environment's credential, and the server only stores records it cannot decrypt.
 
 ## Install
 
@@ -15,7 +15,7 @@ npm install -g @briefingprotocol/brief
 brief --help
 ```
 
-To update it, `npm update -g @briefingprotocol/brief`. A brief from a newer version of the format, or a server that speaks a newer spec version, makes `brief` say it is out of date and leave the update to you: it never runs an installer itself.
+To update it, `npm install -g @briefingprotocol/brief` again. A brief from a newer version of the format, or a server that speaks a newer spec version, makes `brief` say it is out of date and leave the update to you: it never runs an installer itself.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -73,7 +73,7 @@ Exit codes: 0 success, 1 error (the message says why; for `brief when`, Briefing
 | `BRIEFING_DELAY` | How long the user has to reply in the session before a brief goes: whole seconds (`90`), `90s` or `5m`, up to 60 minutes; `0` sends briefs at once. Over the config file's `"delay"`; without either, 3 minutes. |
 | `BRIEFING_UPDATE_CHECK` | How often to check npm for a newer version, and the most often `brief when` says so: whole seconds (`3600`), or a number with `s`, `m`, `h` or `d` (`90m`, `12h`, `7d`), from 1 hour up to 365 days; `off` or `0` turns both off. Over the config file's `"updateCheck"`; without either, `1d`. |
 
-The server is sent only the credential's server token (`bpa_...`) as the bearer token, and sealed records. Nothing prints or logs the credential or any part of it, and no message prints the API URL's value: messages say where it came from. API requests never follow redirects.
+The server is sent only the credential's server token (`bpa_...`) as the bearer token, and encrypted records. Nothing prints or logs the credential or any part of it, and no message prints the API URL's value: messages say where it came from. API requests never follow redirects.
 
 `wait` keeps polling through anything that can pass: no network, a request past its time limit or cut off, a 5xx, 408 or 429, or a reply that is not what it should be. Only a 401, 403, 404 or a redirect end it, each as an error with exit 1, and only a status of `answered`, `done` or `cancelled` whose record opens ends it with a result. `--timeout` bounds how long it waits for an answer, not how long fetching one takes, so an answer found at the last moment is still printed. A brief written under a newer spec version than this CLI knows ends the wait with exit 1 and a sentence saying the CLI is too old to read it.
 

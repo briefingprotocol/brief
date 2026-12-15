@@ -925,12 +925,15 @@ async function pollTimes(id: string, args: string[]): Promise<{ result: Run; tim
 }
 
 // Each gap between polls is at least the schedule's for the brief's age when it began: at least
-// `age` at the first poll, and older by the time since.
+// `age` at the first poll, and older by the time since. Less 2 ms: the scaled steps are not whole
+// milliseconds, Node's timers count whole ones, and one can fire a little early, so a gap that kept
+// to the schedule has measured 65.9 ms against 66. A wait that ignores the schedule is tens of
+// milliseconds under it from the second step on.
 function assertPace(times: number[], age: number): void {
   for (let i = 1; i < times.length; i++) {
     const aged = age + times[i - 1] - times[0];
     const least = SCALED_SCHEDULE.find(([upTo]) => aged < upTo)![1];
-    assert.ok(times[i] - times[i - 1] >= least, `poll ${i} came ${(times[i] - times[i - 1]).toFixed(1)} ms after the one before, at ${aged.toFixed(0)} ms, under ${least} ms`);
+    assert.ok(times[i] - times[i - 1] >= least - 2, `poll ${i} came ${(times[i] - times[i - 1]).toFixed(1)} ms after the one before, at ${aged.toFixed(0)} ms, under ${least} ms`);
   }
 }
 

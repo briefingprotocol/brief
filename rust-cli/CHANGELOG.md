@@ -4,6 +4,8 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-15
+
 ### Added
 
 - `brief when` and `brief --version` say when a newer version is published, tell an agent to tell you rather than update it itself, and say how you can update it: with `cargo install --locked briefingprotocol-cli`, or however you installed it. They learn it from crates.io's index, never from the Briefing Room server, in a check that runs in the background at most once a day and never slows a command. `brief when` says so at most once a day too, and at once for an even newer version; `brief --version` every time. Nothing is installed for you. `"updateCheck"` in the config file, or `BRIEFING_UPDATE_CHECK` over it, sets how often both happen: whole seconds, or a number with `s`, `m`, `h` or `d` (`12h`, `7d`), from 1 hour up to 365 days, or `off` (or `0`); one it can't use, or under an hour, is the default of a day, and `brief when` asks the agent to tell you, as for the delay. `brief install` and `brief pair` never set it, and `pair` keeps it. No check where `BRIEFING_TOKEN` is set.

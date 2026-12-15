@@ -4,12 +4,16 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-15
+
 ### Added
 
 - `brief when` and `brief --version` say when a newer version is published, tell an agent to tell you rather than update it itself, and say how you can update it: with `npm install -g @briefingprotocol/brief`, or however you installed it. They learn it from npm, never from the Briefing Room server, in a check that runs in the background at most once a day, reads at most 64 KiB, and never slows a command. `brief when` says so at most once a day too, and at once for an even newer version; `brief --version` every time. Nothing is installed for you. `"updateCheck"` in the config file, or `BRIEFING_UPDATE_CHECK` over it, sets how often both happen: whole seconds, or a number with `s`, `m`, `h` or `d` (`12h`, `7d`), from 1 hour up to 365 days, or `off` (or `0`); one it can't use, or under an hour, is the default of a day, and `brief when` asks the agent to tell you, as for the delay. `brief install` and `brief pair` never set it, and `pair` keeps it. No check where `BRIEFING_TOKEN` is set.
 
 ### Changed
 
+- The README names `npm install -g @briefingprotocol/brief` as the way to update, the command the update notice gives, where it said `npm update -g`.
+- The README says encrypts and decrypts where its introduction and its note on what the server is sent said seals and opens.
 - A wait on a brief's answer (`brief wait`, `brief post --wait`, and `brief pair`'s wait for the welcome brief) polls less often the longer the brief has waited: every 5 seconds for its first minute, then every 10, 15 and 30 seconds, and once a minute after half an hour, timed from when the brief was posted, so running `brief wait` again does not start over at the fast pace. Once a brief has waited half an hour, its answer can take up to a minute to reach the agent, where it took at most 3 seconds; in return a wait makes far fewer requests to the relay, of which polling is most.
 - The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
 - The refusal for a brief whose images would go over the inbox's image upload allowance (`413 quota_exceeded`) no longer names a 30-day window: the server sets the allowance and its window.

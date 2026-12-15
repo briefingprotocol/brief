@@ -1,6 +1,6 @@
 [package]
 name = "briefingprotocol-cli"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.92"
 description = "The human decision layer for autonomous agents: the Briefing Protocol's native command-line client"
