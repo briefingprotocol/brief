@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { readCapped } from "./api.ts";
 import { TOKEN_VARIABLE, configPath, savedSetting, tokenVariable } from "./config.ts";
 import { type DurationForms, parseDuration } from "./delay.ts";
-import { writePrivately } from "./local-files.ts";
+import { readStateFile, writePrivately } from "./local-files.ts";
 import { log } from "./log.ts";
 import { stateDir } from "./state.ts";
 
@@ -114,9 +114,10 @@ function statePath(name: "latest" | "notice"): string | undefined {
 // What the file holds, unchecked; readCache and readNotice take only their own fields from it.
 function readState(name: "latest" | "notice"): Record<string, unknown> {
   const path = statePath(name);
-  if (!path) return {};
+  const text = path === undefined ? undefined : readStateFile(path);
+  if (text === undefined) return {};
   try {
-    const value = JSON.parse(readFileSync(path, "utf8"));
+    const value = JSON.parse(text);
     return typeof value === "object" && value !== null ? value : {};
   } catch {
     return {};
@@ -147,8 +148,10 @@ function readNotice(): Notice {
 }
 
 // A release version only: a prerelease, or anything else a registry could say, is never offered.
+// Each part is a number as semver writes one, so never with a leading zero.
+const RELEASE = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 function parse(version: unknown): number[] | undefined {
-  const match = typeof version === "string" ? /^(\d{1,9})\.(\d{1,9})\.(\d{1,9})$/.exec(version) : null;
+  const match = typeof version === "string" ? RELEASE.exec(version) : null;
   return match ? match.slice(1).map(Number) : undefined;
 }
 
@@ -216,7 +219,8 @@ export async function checkForUpdate(claimed: string | undefined): Promise<void>
   try {
     const reply = await fetch(`${registry().url}/-/package/${PACKAGE.replace("/", "%2f")}/dist-tags`, {
       headers: { accept: "application/json" },
-      redirect: "error",
+      // Never followed: a redirect is a status that isn't OK, logged as one, as in the native CLI.
+      redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     const body = reply.ok ? await readCapped(reply, MAX_REPLY) : null;

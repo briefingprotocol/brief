@@ -8,13 +8,15 @@
 use crate::{
     api::read_capped,
     config,
-    workflow::{DurationForms, create_private_dir, log, parse_duration, state_dir},
+    workflow::{
+        DurationForms, create_private_dir, log, parse_duration, read_state_file, state_dir,
+    },
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
-    env, fs,
+    env,
     io::Write,
     path::PathBuf,
     process::{Command, Stdio},
@@ -155,14 +157,16 @@ fn state_path(name: &str) -> Option<PathBuf> {
 
 fn read_state<T: Default + for<'de> Deserialize<'de>>(name: &str) -> T {
     state_path(name)
-        .and_then(|path| fs::read(path).ok())
+        .and_then(|path| read_state_file(&path))
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
 
 fn write_state(name: &str, value: &impl Serialize) -> std::io::Result<()> {
     let (Some(dir), Some(path)) = (state_dir(), state_path(name)) else {
-        return Ok(());
+        // Nothing kept means no claim, as in the Node CLI: a claim that succeeded without being kept
+        // would start a check on every command.
+        return Err(std::io::Error::other("no state directory"));
     };
     create_private_dir(&dir)?;
     let mut file = tempfile::NamedTempFile::new_in(&dir)?;
@@ -171,8 +175,22 @@ fn write_state(name: &str, value: &impl Serialize) -> std::io::Result<()> {
     Ok(())
 }
 
+// A version is kept only as one that parses, as in the Node CLI, so whatever else a file there holds
+// is never written back.
 fn read_cache() -> Cache {
-    read_state("latest")
+    let cache: Cache = read_state("latest");
+    Cache {
+        latest: cache.latest.filter(|latest| parse(latest).is_some()),
+        ..cache
+    }
+}
+
+fn read_notice() -> Notice {
+    let notice: Notice = read_state("notice");
+    Notice {
+        shown: notice.shown.filter(|shown| parse(shown).is_some()),
+        ..notice
+    }
 }
 
 fn write_cache(cache: &Cache) -> std::io::Result<()> {
@@ -187,11 +205,15 @@ fn now() -> u64 {
 }
 
 // A release version only: a prerelease, or anything else a registry could say, is never offered.
+// Each part is a number as semver writes one, so never with a leading zero.
 fn parse(version: &str) -> Option<[u64; 3]> {
     let mut parts = version.split('.').map(|part| {
-        (!part.is_empty() && part.len() <= 9 && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse().ok())
-            .flatten()
+        (!part.is_empty()
+            && part.len() <= 9
+            && part.bytes().all(|byte| byte.is_ascii_digit())
+            && (part == "0" || !part.starts_with('0')))
+        .then(|| part.parse().ok())
+        .flatten()
     });
     let parsed = [parts.next()??, parts.next()??, parts.next()??];
     parts.next().is_none().then_some(parsed)
@@ -340,7 +362,7 @@ pub(crate) fn available() -> Option<String> {
 pub(crate) fn to_announce() -> Option<String> {
     let interval = interval_ms()?;
     let latest = newer(&read_cache())?;
-    let notice: Notice = read_state("notice");
+    let notice = read_notice();
     let newer_than_shown = notice
         .shown
         .as_deref()

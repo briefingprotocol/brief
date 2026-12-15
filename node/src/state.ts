@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runChild } from "./child.ts";
-import { fullyQualified, homeDir, writePrivately } from "./local-files.ts";
+import { fullyQualified, homeDir, readStateFile, writePrivately } from "./local-files.ts";
 
 // One small record per Claude Code session, shared by the hooks and
 // `brief delay`. It lives under the user's state directory, never in a
@@ -34,8 +34,9 @@ export interface SessionRecord {
 }
 
 // Each field a record holds and the values it takes, as the native CLI reads them: process ids fit
-// in 32 bits and times are whole milliseconds, neither negative. Only these are read, so whatever
-// else a file there holds (another file linked in its place) is never written back.
+// in 32 bits and times are whole milliseconds up to 2^53 - 1, neither negative, and null is no value
+// of any field. Only these are read, so whatever else a file there holds (another file linked in its
+// place) is never written back.
 const isFlag = (value: unknown) => typeof value === "boolean";
 const isText = (value: unknown) => typeof value === "string";
 const isPid = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 0xffff_ffff;
@@ -81,12 +82,19 @@ function recordPath(sessionId: string): string | undefined {
   return dir !== undefined && /^[A-Za-z0-9_-]{1,128}$/.test(sessionId) ? join(dir, `${sessionId}.json`) : undefined;
 }
 
+// A number counts only as written in digits alone, which is how the native CLI reads a whole number:
+// 5.0 and 5e0 are not one there, so they are no number here.
+function digitsOnly(_key: string, value: unknown, context?: { source?: string }): unknown {
+  return typeof value === "number" && !/^\d+$/.test(context?.source ?? "") ? Number.NaN : value;
+}
+
 export function readSession(sessionId: string): SessionRecord {
   const path = recordPath(sessionId);
-  if (!path) return {};
+  const text = path === undefined ? undefined : readStateFile(path);
+  if (text === undefined) return {};
   let found: unknown;
   try {
-    found = JSON.parse(readFileSync(path, "utf8"));
+    found = JSON.parse(text, digitsOnly);
   } catch {
     return {};
   }

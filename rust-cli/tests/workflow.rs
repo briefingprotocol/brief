@@ -629,15 +629,7 @@ fn brief_when_gives_the_notice_once_an_interval_and_a_newer_version_at_once() {
     let scratch = Scratch::new();
     let (relay, _) = fake_index(200, r#"{"briefs":[]}"#.into());
     let (url, requests) = fake_index(200, String::new());
-    let keys: Value = serde_json::from_str(
-        &fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/vectors/crypto/keys.json"
-        ))
-        .unwrap(),
-    )
-    .unwrap();
-    let credential = keys["acceptedCredentials"][0]["text"].clone();
+    let credential = test_credential();
     let paired = |update_check: Value| {
         write_config(
             &scratch,
@@ -747,4 +739,228 @@ fn brief_when_gives_the_notice_once_an_interval_and_a_newer_version_at_once() {
     );
     // None of these was due a check.
     assert_eq!(requests.lock().unwrap().len(), 0);
+}
+
+// A credential the test vectors accept, for a config file that is set up.
+fn test_credential() -> Value {
+    let keys: Value = serde_json::from_str(
+        &fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/vectors/crypto/keys.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    keys["acceptedCredentials"][0]["text"].clone()
+}
+
+// Runs `command` with `input` on its standard input, and fails the test if it is still running
+// after `limit`, so a read that waits on a FIFO for ever can't hang the suite.
+fn output_within(command: &mut Command, input: &str, limit: Duration) -> Output {
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    let started = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("a brief command was still running after {limit:?}");
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    child.wait_with_output().unwrap()
+}
+
+fn mkfifo(path: &Path) {
+    assert!(Command::new("mkfifo").arg(path).status().unwrap().success());
+}
+
+#[test]
+fn a_fifo_or_a_file_bigger_than_brief_writes_is_no_file_and_never_stalls_a_command() {
+    let scratch = Scratch::new();
+    let (relay, _) = fake_index(200, r#"{"briefs":[]}"#.into());
+    let index = format!(r#"{{"name":"briefingprotocol-cli","vers":"{OWN}","yanked":false}}"#);
+    let (url, requests) = fake_index(200, index);
+    write_config(
+        &scratch,
+        json!({"credential": test_credential(), "apiUrl": relay}),
+    );
+    let limit = Duration::from_secs(10);
+    let run = |args: &[&str], input: &str| {
+        let mut command = scratch.command(args);
+        command
+            .env("BRIEFING_UPDATE_CHECK", "1d")
+            .env("BRIEFING_ROOM_REGISTRY_URL", &url);
+        output_within(&mut command, input, limit)
+    };
+    let sessions = scratch.dir.path().join("state/briefingroom/sessions");
+    fs::create_dir_all(&sessions).unwrap();
+
+    mkfifo(&cache_for(&scratch, &url));
+    let version = run(&["--version"], "");
+    assert!(version.status.success() && version.stderr.is_empty());
+    // No claim was read, so one was made, replacing the FIFO; wait for the check it started.
+    let started = Instant::now();
+    while !fs::read_to_string(cache_for(&scratch, &url)).is_ok_and(|text| text.contains("latest")) {
+        assert!(
+            started.elapsed() < limit,
+            "the check never wrote what the index said"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    write_cache(
+        &scratch,
+        &url,
+        json!({"checkedAt": now_ms(), "latest": "99.0.0"}),
+    );
+    mkfifo(&state_for(&scratch, &url, "notice"));
+    let when = run(&["when"], "");
+    assert!(
+        String::from_utf8_lossy(&when.stdout).ends_with(&format!(
+            "A newer brief CLI is out: 99.0.0 (this one is {OWN}). Don't update it yourself: tell the user, who can update it with cargo install --locked briefingprotocol-cli, or however they installed it.\n"
+        )),
+        "{when:?}"
+    );
+    let record = sessions.join("fifo1.json");
+    mkfifo(&record);
+    let prompt = output_within(
+        scratch
+            .command(&["hook", "prompt"])
+            .env("BRIEFING_TOKEN", "configured"),
+        &json!({"session_id": "fifo1", "prompt": "hi"}).to_string(),
+        limit,
+    );
+    assert!(prompt.status.success(), "{prompt:?}");
+    let mut fields: Vec<String> = load(&record).as_object().unwrap().keys().cloned().collect();
+    fields.sort();
+    assert_eq!(fields, ["hooksActive", "promptAt"]);
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    // These files are a few dozen bytes: one over 4 KiB is not one brief wrote.
+    write_cache(
+        &scratch,
+        &url,
+        json!({"checkedAt": now_ms(), "latest": "99.0.0", "padding": "x".repeat(4096)}),
+    );
+    assert!(run(&["--version"], "").stderr.is_empty());
+    assert!(
+        !fs::read_to_string(cache_for(&scratch, &url))
+            .unwrap()
+            .contains("99.0.0")
+    );
+}
+
+#[test]
+fn with_no_state_directory_no_check_is_made() {
+    let scratch = Scratch::new();
+    let index = r#"{"name":"briefingprotocol-cli","vers":"99.0.0","yanked":false}"#;
+    let (url, requests) = fake_index(200, index.into());
+    for _ in 0..3 {
+        let output = scratch
+            .command(&["--version"])
+            .env("HOME", ".")
+            .env_remove("XDG_STATE_HOME")
+            .env("BRIEFING_UPDATE_CHECK", "1d")
+            .env("BRIEFING_ROOM_REGISTRY_URL", &url)
+            .output()
+            .unwrap();
+        assert!(output.status.success() && output.stderr.is_empty());
+    }
+    // Long enough for a check started in the background to have asked.
+    thread::sleep(Duration::from_millis(500));
+    assert_eq!(requests.lock().unwrap().len(), 0);
+    assert!(!scratch.repo.join(".local").exists());
+}
+
+#[test]
+fn a_version_with_a_leading_zero_or_none_at_all_is_never_taken_shown_or_kept() {
+    let scratch = Scratch::new();
+    let index = r#"{"name":"briefingprotocol-cli","vers":"099.0.0","yanked":false}"#;
+    let (url, requests) = fake_index(200, index.into());
+    let log = scratch.dir.path().join("state/briefingroom/brief.log");
+    let run = |args: &[&str], url: &str| {
+        let output = scratch
+            .command(args)
+            .env("BRIEFING_UPDATE_CHECK", "1d")
+            .env("BRIEFING_ROOM_REGISTRY_URL", url)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let fields = |url: &str| {
+        load(&cache_for(&scratch, url))
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(run(&["__check-for-update"], &url), "");
+    assert_eq!(fields(&url), ["checkedAt"]);
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .ends_with(" update-check failed reason=unusable-reply\n")
+    );
+    for latest in ["0099.0.0", "99.00.0", "99.0.01"] {
+        write_cache(
+            &scratch,
+            &url,
+            json!({"checkedAt": now_ms(), "latest": latest}),
+        );
+        assert_eq!(run(&["--version"], &url), "", "{latest}");
+    }
+    // The next claim writes the file again without it, as it does anything that is no version.
+    let (failing, _) = fake_index(500, String::new());
+    for latest in ["0099.0.0", "not a version"] {
+        write_cache(
+            &scratch,
+            &failing,
+            json!({"checkedAt": 0, "latest": latest}),
+        );
+        assert_eq!(run(&["__check-for-update"], &failing), "");
+        assert_eq!(fields(&failing), ["checkedAt"], "{latest}");
+    }
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    // A redirect is followed nowhere, and logged as its status, as in the Node CLI.
+    let (redirect, _) = fake_index(302, String::new());
+    assert_eq!(run(&["__check-for-update"], &redirect), "");
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .ends_with(" update-check failed reason=status-302\n")
+    );
+}
+
+// The same cases as the Node CLI's tests (node/test/cli.test.ts), which must read each record alike.
+#[test]
+fn a_session_record_is_read_only_when_each_field_holds_its_own_kind_of_value() {
+    let scratch = Scratch::new();
+    let sessions = scratch.dir.path().join("state/briefingroom/sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let records = [
+        (r#"{"waitPid":5,"wokeAt":1}"#, true),
+        (r#"{"promptAt":9007199254740991,"wokeAt":1}"#, true),
+        (r#"{"waitToken":"t1","wokeAt":1}"#, true),
+        (r#"{"waitPid":5.0,"wokeAt":1}"#, false),
+        (r#"{"wokeAt":1e0}"#, false),
+        (r#"{"promptAt":10000000000000000,"wokeAt":1}"#, false),
+        (r#"{"waitToken":null,"wokeAt":1}"#, false),
+        (r#"{"waitPid":-1,"wokeAt":1}"#, false),
+    ];
+    for (i, (record, kept)) in records.into_iter().enumerate() {
+        let id = format!("kind{i}");
+        let path = sessions.join(format!("{id}.json"));
+        fs::write(&path, record).unwrap();
+        let prompt = scratch.hook("prompt", json!({"session_id": id, "prompt": "hi"}), &[]);
+        assert!(prompt.status.success(), "{prompt:?}");
+        // The prompt keeps wokeAt, so it is there afterwards only if the record was read.
+        let expected = if kept { json!(1) } else { Value::Null };
+        assert_eq!(load(&path)["wokeAt"], expected, "{record}");
+    }
 }

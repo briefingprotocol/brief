@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, openSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 import { CliError } from "./errors.ts";
@@ -66,5 +66,38 @@ export function writePrivately(file: string, text: string): void {
     renamed = true;
   } finally {
     if (!renamed) rmSync(temporary, { force: true });
+  }
+}
+
+// The state files are a few dozen bytes: a bigger one is none that brief wrote.
+const MAX_STATE_FILE = 4 * 1024;
+
+/**
+ * The text of one of the state files (the update check's, the notice's, a session record), or
+ * undefined unless a regular file of at most 4 KiB is there, as when none is. It is opened without
+ * blocking and checked once open, so a FIFO put at its name can't stall the command, and nothing can
+ * be swapped in between a check and the open. Windows has no FIFOs, nor the flag.
+ */
+export function readStateFile(file: string): string | undefined {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch {
+    return undefined;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) return undefined;
+    const buffer = Buffer.alloc(MAX_STATE_FILE + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const n = readSync(fd, buffer, length, buffer.length - length, null);
+      if (n === 0) break;
+      length += n;
+    }
+    return length > MAX_STATE_FILE ? undefined : buffer.toString("utf8", 0, length);
+  } catch {
+    return undefined;
+  } finally {
+    closeSync(fd);
   }
 }

@@ -20,7 +20,7 @@ use std::{
 pub(crate) use hooks::hook;
 pub(crate) use install::{install, pair_install, stale_skill_copies};
 pub(crate) use signals::Signals;
-pub(crate) use state::{answered, brief_out, create_private_dir, log, state_dir};
+pub(crate) use state::{answered, brief_out, create_private_dir, log, read_state_file, state_dir};
 
 use state::{agent_session, now, read_session, update_session};
 

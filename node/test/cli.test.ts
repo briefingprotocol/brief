@@ -4074,11 +4074,11 @@ describe("when", () => {
 
 // A stand-in for npm's registry: what it answers for @briefingprotocol/brief's dist-tags, and every
 // request made of it.
-async function fakeRegistry(reply: { status?: number; body: string }) {
+async function fakeRegistry(reply: { status?: number; body: string; headers?: Record<string, string> }) {
   const requests: string[] = [];
   const server = createHttpServer((req, res) => {
     requests.push(req.url ?? "");
-    res.writeHead(reply.status ?? 200, { "content-type": "application/json" }).end(reply.body);
+    res.writeHead(reply.status ?? 200, { "content-type": "application/json", ...reply.headers }).end(reply.body);
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -4346,6 +4346,76 @@ describe("a newer version", () => {
       }
     } finally {
       registry.close();
+    }
+  });
+
+  test("a FIFO, or a file bigger than brief writes, at the check's, the notice's or a session record's name is no file, and never stalls a command", async () => {
+    writePairedConfig();
+    const registry = await fakeRegistry({ body: JSON.stringify({ latest: own }) });
+    try {
+      const env = { BRIEFING_UPDATE_CHECK: "1d", BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      // A read that waited for a writer would never end: the run's limit fails the test instead.
+      const limitMs = 10_000;
+      mkdirSync(join(state(), "sessions"), { recursive: true });
+      execFileSync("mkfifo", [cacheFor(registry)]);
+      const version = await run(["--version"], { env, limitMs });
+      assert.deepEqual([version.code, version.stderr], [0, ""]);
+      // No claim was read, so one was made, replacing the FIFO; wait for the check it started.
+      for (let waited = 0; !readFileSync(cacheFor(registry), "utf8").includes('"latest"'); waited += 50) {
+        assert.ok(waited < 10_000, "the check never wrote what npm said");
+        await sleep(50);
+      }
+      writeCache(registry, { checkedAt: Date.now(), latest: "99.0.0" });
+      execFileSync("mkfifo", [stateFor(registry, "notice")]);
+      assert.equal((await run(["when"], { env, limitMs })).stdout, withoutHooks("3 minutes") + notice);
+      const record = join(state(), "sessions", "fifo1.json");
+      execFileSync("mkfifo", [record]);
+      assert.equal((await run(["hook", "prompt"], { stdin: JSON.stringify({ session_id: "fifo1", prompt: "hi" }), limitMs })).code, 0);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(record, "utf8"))).sort(), ["hooksActive", "promptAt"]);
+      assert.equal(registry.requests.length, 1);
+      // These files are a few dozen bytes: one over 4 KiB is not one brief wrote.
+      writeCache(registry, { checkedAt: Date.now(), latest: "99.0.0", padding: "x".repeat(4096) });
+      assert.deepEqual([(await run(["--version"], { env, limitMs })).stderr, readFileSync(cacheFor(registry), "utf8").includes("99.0.0")], ["", false]);
+    } finally {
+      registry.close();
+    }
+  });
+
+  test("a version with a leading zero is no version: never taken from npm, nor shown or kept from the file", async () => {
+    const registry = await fakeRegistry({ body: JSON.stringify({ latest: "099.0.0" }) });
+    try {
+      const env = { BRIEFING_UPDATE_CHECK: "1d", BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      assert.equal((await run(["__check-for-update"], { env })).code, 0);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(cacheFor(registry), "utf8"))), ["checkedAt"]);
+      assert.match(readFileSync(join(state(), "brief.log"), "utf8"), / update-check failed reason=unusable-reply\n$/);
+      for (const latest of ["0099.0.0", "99.00.0", "99.0.01"]) {
+        writeCache(registry, { checkedAt: Date.now(), latest });
+        assert.equal((await run(["--version"], { env })).stderr, "", latest);
+      }
+      // The next claim writes the file again without it.
+      writeCache(registry, { checkedAt: 0, latest: "0099.0.0" });
+      Object.assign(registry.reply, { status: 500 });
+      assert.equal((await run(["__check-for-update"], { env })).code, 0);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(cacheFor(registry), "utf8"))), ["checkedAt"]);
+      assert.equal(registry.requests.length, 2);
+    } finally {
+      registry.close();
+    }
+  });
+
+  test("a redirect from npm is followed nowhere and logged as its status", async () => {
+    const elsewhere = await fakeRegistry({ body: JSON.stringify({ latest: "99.0.0" }) });
+    const registry = await fakeRegistry({ status: 302, body: "", headers: { location: `${elsewhere.url}/-/package/@briefingprotocol%2fbrief/dist-tags` } });
+    try {
+      const env = { BRIEFING_UPDATE_CHECK: "1d", BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      const check = await run(["__check-for-update"], { env });
+      assert.deepEqual([check.code, check.stdout, check.stderr], [0, "", ""]);
+      assert.deepEqual([registry.requests.length, elsewhere.requests.length], [1, 0]);
+      assert.match(readFileSync(join(state(), "brief.log"), "utf8"), / update-check failed reason=status-302\n$/);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(cacheFor(registry), "utf8"))), ["checkedAt"]);
+    } finally {
+      registry.close();
+      elsewhere.close();
     }
   });
 
@@ -5004,6 +5074,29 @@ describe("hook stop and hook prompt", () => {
     assert.equal(found.code, 2);
     assert.match(found.stderr, /^The user has not replied for 1 second\./);
     assert.deepEqual(await shell("/usr/bin:/bin"), { code: 0, stdout: "", stderr: "" });
+  });
+
+  // The same cases as the native CLI's tests (rust-cli/tests/workflow.rs), which must read each record alike.
+  test("a session record is read only when each field holds its own kind of value: a whole number in digits alone, and never null", async () => {
+    writePairedConfig();
+    const sessions = join(home, "state", "briefingroom", "sessions");
+    mkdirSync(sessions, { recursive: true });
+    const records: [string, boolean][] = [
+      ['{"waitPid":5,"wokeAt":1}', true],
+      ['{"promptAt":9007199254740991,"wokeAt":1}', true],
+      ['{"waitToken":"t1","wokeAt":1}', true],
+      ['{"waitPid":5.0,"wokeAt":1}', false],
+      ['{"wokeAt":1e0}', false],
+      ['{"promptAt":10000000000000000,"wokeAt":1}', false],
+      ['{"waitToken":null,"wokeAt":1}', false],
+      ['{"waitPid":-1,"wokeAt":1}', false],
+    ];
+    for (const [i, [record, kept]] of records.entries()) {
+      writeFileSync(join(sessions, `kind${i}.json`), record);
+      assert.equal((await prompt(`kind${i}`)).code, 0);
+      // The prompt keeps wokeAt, so it is there afterwards only if the record was read.
+      assert.equal(JSON.parse(readFileSync(join(sessions, `kind${i}.json`), "utf8")).wokeAt, kept ? 1 : undefined, record);
+    }
   });
 
   test("a recorded pid now held by another process that mentions brief is neither waited on nor stopped", async () => {
