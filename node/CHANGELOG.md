@@ -20,7 +20,7 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 
 ### Fixed
 
-- Output sent to a pipe whose reader has already gone is now dropped in every command, and the command exits as it would have, as the native CLI does. `brief pair --token`, after saving the credential and sending the welcome brief, and `brief post --wait`, after the answer came, used to exit 1 with a `write EPIPE` stack trace.
+- Output that can't be written, to a pipe whose reader has already gone or to a full disk, is now dropped in every command, and the command exits as it would have, as the native CLI does. `brief pair --token`, after saving the credential and sending the welcome brief, and `brief post --wait`, after the answer came, used to exit 1 with a `write EPIPE` stack trace.
 
 ## 0.1.1 - 2026-12-04
 
