@@ -138,7 +138,7 @@ The devices of the inbox, each a phone token. Every device has every right the f
 
 ### Notifications
 
-A relay may notify an inbox's devices by means outside this spec; a notification carries nothing a brief says and no unverified name, and a client never takes a status from one. A removed device is left out of every notification whose recipients are chosen after its removal, and a device that leaves an inbox by linking into another first has the relay stop notifying it in the inbox it leaves. A client uses a notification's brief id only when it has a brief id's form, takes nothing of a brief from the notification itself, and opens a brief from one only when its own list holds that brief.
+A relay may notify an inbox's devices by means outside this spec; a notification carries nothing a brief says and no unverified name, and a client never takes a status from one. A removed device is left out of every notification whose recipients are chosen after its removal, and a device that leaves an inbox by linking into another first has the relay stop notifying it in the inbox it leaves ([The devices during linking](pairing.md#the-devices-during-linking), step 6). A client uses a notification's brief id only when it has a brief id's form, takes nothing of a brief from the notification itself, and opens a brief from one only when its own list holds that brief.
 
 ### Agent
 
