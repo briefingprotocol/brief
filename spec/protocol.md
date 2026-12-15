@@ -37,7 +37,7 @@ The string is read as its scalars once its JSON escapes are decoded: `"2026\u002
 
 **A brief whose date is unsupported** is treated exactly as a brief of a newer spec version (below and [Clients](clients.md#an-agent-side-client)): no rule the reader knows says what its answer means. A reader reads no decision of it: it does not draw its points, never writes an answer for it, and never reads its answer or outcome, from a cache or from the relay. An agent-side client stops once its brief record has opened, before it fetches the answer, so the brief is never marked picked up.
 
-A response is valid by its brief's date's rules: readers that apply the same entry's decision rules to it in the same role give one verdict on it. Today there is one role: a response read as the answer to its brief, by the agent-side client that posted the brief and by every answering client of the inbox.
+A response is valid by its brief's date's rules: readers that apply the same entry's decision rules to it in the same role give one verdict on it. Today there is one role: a response read as the answer to its brief, by the agent-side client that posted the brief and by every answering client of the inbox. A signoff's response is not an answer, and is read by the rules of [Sharing](sharing.md#the-signoffs-response), not these.
 
 ## A brief of a newer spec version
 
