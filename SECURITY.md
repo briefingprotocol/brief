@@ -32,7 +32,7 @@ The protocol's [trust model](spec/README.md#trust-model) says what it defends. I
 - metadata the relay reports wrongly: timestamps, counts, lists, devices, which environment a token belongs to;
 - anything that needs a stolen credential, a device's root or control of the computer the CLI runs on, beyond what the spec already says such a holder can do;
 - a hostile checkout given to `brief install --repo`, such as one with committed links that lead outside it: the command trusts the repository it runs in, as running any of that repository's code does;
-- the limits the spec states: pairing a computer with no check code, where a dishonest relay helped by someone who saw the code can put the computer in that person's inbox, and a record being written by any holder of its keys, such as an answer by the environment that posted the brief.
+- the limits the spec states: pairing a computer with no check code yet (one is planned), where a dishonest relay helped by someone who saw the code can put the computer in that person's inbox, and a record being written by any holder of its keys, such as an answer by the environment that posted the brief.
 
 ## Supported versions
 
