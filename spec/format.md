@@ -6,61 +6,6 @@ Part of [spec 1.0](README.md). What a brief, a response, an outcome and a cancel
 
 One point type covers review findings, UI changes and questions. What differs is what the agent writes, not the structure.
 
-This is the brief as the CLI and the app hold it once they have fetched and decrypted its parts, and what `--json` prints. The server never has it in this form: it has the metadata ([API](relay.md)) and the records ([Records](#records)), and the comments say which part each field comes from.
-
-```jsonc
-{
-  "id": "br_8f3k2m9xq4tz5w7n1c6v",  // metadata; made by the CLI
-  "status": "waiting",              // metadata: waiting | answered | done | cancelled
-  "spec": 1,                        // content: the lowest spec version that can express this brief
-  "title": "Wall page: review findings and the new person page",   // content, as is everything down to points
-  "body": "Markdown. Why this brief exists and what happens after it is answered.",
-  "repo": "gallery-web",            // optional
-  "branch": "claude/wall-library",  // optional
-  "agent": "Claude Code",           // optional
-  "environment": "studio-mbp",      // the name of the environment that posted it: see Clients, "The environment's name"
-  "createdAt": "2026-11-26T21:00:00Z",   // metadata, as are the other timestamps
-  "answeredAt": null,
-  "pickedUpAt": null,
-  "doneAt": null,
-  "cancelledAt": null,
-  "cancelReason": null,             // the cancellation record's reason; may stay null
-  "points": [
-    {
-      "id": "p1",                   // p1, p2, ... by position, set by the CLI
-      "title": "People with no frame now get a page that lists their library",
-      "tag": "Medium · confirmed",  // optional short label, free text
-      "tagColor": "orange",         // optional: gray, red, orange, yellow, green or blue
-      "body": "Markdown context for this decision.",
-      "images": [
-        {
-          "id": "up_3n8v1c7w5k2d",  // the upload that holds the image record
-          "sha256": "9f2c…",        // SHA-256 of that image record, 64 lowercase hex characters
-          "type": "image/png",      // image/png, image/jpeg, image/webp or image/gif
-          "width": 1170,            // the stored size in pixels, after the orientation rule (Rules)
-          "height": 2532,
-          "bytes": 48213,           // the image file's size, before encryption
-          "caption": "After · phone"
-        }
-      ],
-      "select": "one",              // one (the default): choose one option; many: any number
-      "options": [
-        {
-          "id": "o1",               // o1, o2, ... by position, set by the CLI
-          "label": "Show the grid only to people with a frame",
-          "description": "Everyone else gets the same not-found page they had before.",
-          "recommended": true,
-          "requiresNote": false,    // true: choosing it needs a note on the point
-          "details": "Markdown: how the agent will carry this option out."
-        }
-      ]
-    }
-  ],
-  "response": null,                 // the answer record's plaintext
-  "outcome": null                   // the outcome record's text
-}
-```
-
 The response, once sent:
 
 ```jsonc
@@ -127,10 +72,6 @@ Each of these is defined once, here, because JavaScript and Swift each have thei
 - **A note that says something** holds at least one scalar that is not white space. Only the app asks it, of a note an answer needs and of the overall note a point [left to it](#rules) needs, before it seals the answer; a reader asks only that such a note is not empty ([Response](#response)).
 - **Line breaks** are exactly these 7 scalars: U+000A to U+000D, U+0085, U+2028 and U+2029. A one-line field holds none of them, anywhere. U+0009 and the other white space are not line breaks.
 - **Comparing**: two strings are the same only when they have the same scalars in the same order (equivalently, the same UTF-8 bytes), with no case mapping and no normalisation, everywhere a reader compares text: labels, ids and the keys of an object. So `Merge` and `merge`, `STRASSE` and `straße`, `ΟΣ` and `οσ`, and `Café` composed and decomposed are each two different strings. Swift's `==` on `String` takes canonically equivalent strings as equal, so it compares the scalars instead.
-
-### Markdown
-
-`body` and `details` use a small subset, and the app renders nothing else: paragraphs, bold, italic, inline code, links, bullet and numbered lists, and fenced code blocks. A heading renders as a bold paragraph. Tables, inline images and HTML render as plain text. Images go in `images`, not in the markdown.
 
 ## Plaintexts
 
