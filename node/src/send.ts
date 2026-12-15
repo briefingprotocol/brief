@@ -3,6 +3,7 @@
 // browser sends the welcome brief with this same code.
 import { MalformedReply, assemble, type Api } from "./api.ts";
 import type { Brief, Content, Image } from "./brief.ts";
+import { WRITES } from "./changelog.ts";
 import { MAX_IMAGE_BYTES, RECORD_CAPS, briefKeys, newBriefId, recordHash, sealBrief, sealImage, sha256 } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
 import { inspectImage } from "./image.ts";
@@ -88,7 +89,9 @@ export async function sendBrief(api: BriefPoster, input: unknown, images: ImageS
       images: point.images.map((image, i) => ({ ...uploaded.get(`points[${p}].images[${i}]`)!, caption: image.caption })),
     })),
   };
-  const record = await sealBrief(api.credential, id, content);
+  // The date is the record's alone: the brief object has none (spec/format.md, The brief).
+  const { spec, ...rest } = content;
+  const record = await sealBrief(api.credential, id, { spec, protocol: WRITES, ...rest });
   // No brief within the Limits seals to more than about 4.04 million bytes, so this is a guard on
   // the limits rather than something a brief is expected to reach.
   if (record.length > RECORD_CAPS.brief) {

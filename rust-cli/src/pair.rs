@@ -388,13 +388,12 @@ impl PairState<'_> {
         path: &str,
         body: Option<Body>,
         timeout: Duration,
-        quiet: bool,
     ) -> Flow<Result<Reply>> {
         self.check()?;
         self.input(Duration::ZERO);
         self.check()?;
         let timeout = timeout.min(self.deadline.left());
-        let reply = client.request_interruptible(method, path, body, timeout, quiet, || {
+        let reply = client.request_interruptible(method, path, body, timeout, || {
             if self.check().is_err() {
                 return true;
             }
@@ -539,7 +538,6 @@ fn leave_key(state: &mut PairState<'_>, client: &Client, id: &str, public_key: &
             &path,
             Some(Body::Json(body.clone())),
             KEY_TIMEOUT,
-            false,
         )?;
         if let Ok(reply) = &reply
             && acknowledged(state, reply, "id", id)?
@@ -661,7 +659,7 @@ fn read_seal(
 ) -> Flow<(String, String)> {
     let mut failures = 0;
     loop {
-        let reply = state.call(client, Method::GET, path, None, REQUEST_TIMEOUT, true)?;
+        let reply = state.call(client, Method::GET, path, None, REQUEST_TIMEOUT)?;
         let mut wait = poll_interval();
         if let Ok(reply) = &reply {
             let seal = if reply.status == 200 {
@@ -804,7 +802,6 @@ fn register(state: &mut PairState<'_>, client: &Client, path: &str) -> Flow<()> 
             &path,
             None,
             REQUEST_TIMEOUT.min(window.left()),
-            true,
         ) {
             Err(Interrupted::Expired) => return Err(unconfirmed().into()),
             result => result?,

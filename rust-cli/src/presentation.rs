@@ -144,9 +144,10 @@ fn answer(value: &Value, id: &str) -> String {
     lines.join("\n")
 }
 
-pub fn list(briefs: &[Value], as_json: bool) {
+/// Each brief, and whether this CLI can read its decisions.
+pub fn list(briefs: &[(Value, bool)], as_json: bool) {
     if as_json {
-        json(&briefs);
+        json(&briefs.iter().map(|(brief, _)| brief).collect::<Vec<_>>());
         return;
     }
     if briefs.is_empty() {
@@ -155,9 +156,9 @@ pub fn list(briefs: &[Value], as_json: bool) {
     }
     let rows = briefs
         .iter()
-        .map(|brief| {
+        .map(|(brief, readable)| {
             let mut title = text(brief, "title").to_owned();
-            if brief["spec"].as_u64().is_some_and(|spec| spec > 1) {
+            if !readable {
                 title.push_str(" (this CLI is too old to read the rest)");
             }
             [

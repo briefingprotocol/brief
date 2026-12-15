@@ -134,7 +134,9 @@ describe("checkBrief", () => {
     ["points[0].options[0].details", { points: [point({ options: [option({ details: s(4001) })] })] }],
     ["points[0].options[0].recommended", { points: [point({ options: [option({ recommended: "yes" })] })] }],
     ["status", { status: "done" }],
-    // Reserved for a later 1.x revision, and the x- prefix, are unknown fields in a brief file.
+    // The CLI writes the brief's date itself, as it does its spec version.
+    ["protocol", { protocol: "2000-01-01" }],
+    // Reserved for a later entry of the changelog, and the x- prefix, are unknown fields in a brief file.
     ["parentId", { parentId: "br_00000000000000000000" }],
     ["x-sketch", { points: [point({ "x-sketch": "a board" })] }],
   ];

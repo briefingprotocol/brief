@@ -5,6 +5,23 @@ use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
 const CURRENT_SPEC: u64 = 1;
+
+/// An entry of the protocol's changelog (spec/changelog.md).
+#[derive(Clone, Copy)]
+struct Entry<'a> {
+    date: &'a str,
+    decision_rules: bool,
+}
+
+/// The changelog's entries this CLI implements, oldest first. Dates are constants, never a clock's.
+const ENTRIES: &[Entry<'static>] = &[Entry {
+    date: "2026-12-15",
+    decision_rules: true,
+}];
+
+/// What `Briefing-Protocol-Version` says of this CLI on every request: the newest entry it implements.
+pub const NEWEST_ENTRY: &str = ENTRIES[ENTRIES.len() - 1].date;
+
 const MAX_POINTS: usize = 10;
 const MAX_OPTIONS: usize = 10;
 const MAX_IMAGES: usize = 10;
@@ -145,7 +162,81 @@ fn number(object: &Object, key: &str, min: u64, max: u64) -> Option<u64> {
     (min..=max).contains(&n).then_some(n)
 }
 
-pub fn read_content(bytes: &[u8]) -> Result<Value> {
+/// Exactly `YYYY-MM-DD` in ASCII digits, naming a real Gregorian day (spec/README.md, Dates).
+fn is_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let digits = |part: &[u8]| {
+        part.iter().try_fold(0_u32, |n, &digit| {
+            digit
+                .is_ascii_digit()
+                .then(|| n * 10 + u32::from(digit - b'0'))
+        })
+    };
+    let (Some(year), Some(month), Some(day)) = (
+        digits(&bytes[..4]),
+        digits(&bytes[5..7]),
+        digits(&bytes[8..]),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let last = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return false,
+    };
+    (1..=last).contains(&day)
+}
+
+/// The entry a content's `protocol` says its decisions are read under, or `None` when its date is
+/// unsupported (spec/protocol.md, The brief's date): missing is the first entry, as is a date before
+/// it, and a later date than the newest entry or anything that is not a date is unsupported.
+fn rules<'a>(protocol: Option<&Value>, entries: &[Entry<'a>]) -> Option<&'a str> {
+    let first = entries[0].date;
+    let Some(protocol) = protocol else {
+        return Some(first);
+    };
+    let date = protocol.as_str().filter(|date| is_date(date))?;
+    if date > entries[entries.len() - 1].date {
+        return None;
+    }
+    Some(
+        entries
+            .iter()
+            .rev()
+            .find(|entry| entry.date <= date)
+            .map_or(first, |entry| entry.date),
+    )
+}
+
+/// The `protocol` a writer puts in a content: the newest entry it implements that changed the
+/// decision rules, by which it reads the brief's answer.
+fn written<'a>(entries: &[Entry<'a>]) -> &'a str {
+    entries
+        .iter()
+        .rev()
+        .find(|entry| entry.decision_rules)
+        .expect("the first entry changed the decision rules")
+        .date
+}
+
+/// An opened content.
+pub struct Content {
+    /// The content's fields of the brief object (spec/format.md, The brief); of a brief this CLI
+    /// can't read, only those every spec version keeps, with `body` `""`, `branch` `null` and no
+    /// points.
+    pub fields: Value,
+    /// The changelog entry whose decision rules the brief is read under, or `None` when this CLI
+    /// can't read its decisions: its spec version is newer, or its date is unsupported.
+    pub rules: Option<&'static str>,
+}
+
+pub fn read_content(bytes: &[u8]) -> Result<Content> {
     reading(
         bytes,
         "That brief record does not hold a brief.",
@@ -154,11 +245,13 @@ pub fn read_content(bytes: &[u8]) -> Result<Value> {
             let title = text(object, "title", TITLE)?;
             let repo = nullable_text(object, "repo", ORIGIN)?;
             let agent = nullable_text(object, "agent", ORIGIN)?;
+            let unreadable = || Content {
+                fields: json!({"spec":spec,"title":title,"body":"","repo":repo,"branch":null,"agent":agent,"points":[]}),
+                rules: None,
+            };
             if spec > CURRENT_SPEC {
                 object.get("points")?.as_array()?;
-                return Some(
-                    json!({"spec":spec,"title":title,"body":"","repo":repo,"branch":null,"agent":agent,"points":[]}),
-                );
+                return Some(unreadable());
             }
             let body = text(object, "body", BODY)?;
             let branch = nullable_text(object, "branch", ORIGIN)?;
@@ -168,9 +261,15 @@ pub fn read_content(bytes: &[u8]) -> Result<Value> {
                 .enumerate()
                 .map(|(index, point)| read_point(point.as_object()?, index, &mut uploads))
                 .collect::<Option<_>>()?;
-            Some(
-                json!({"spec":spec,"title":title,"body":body,"repo":repo,"branch":branch,"agent":agent,"points":points}),
-            )
+            // Only once the content has passed its spec version's rules: a date that is not one
+            // never makes the record fail to open.
+            let Some(rules) = rules(object.get("protocol"), ENTRIES) else {
+                return Some(unreadable());
+            };
+            Some(Content {
+                fields: json!({"spec":spec,"title":title,"body":body,"repo":repo,"branch":branch,"agent":agent,"points":points}),
+                rules: Some(rules),
+            })
         },
     )
 }
@@ -252,15 +351,14 @@ fn read_image<'a>(image: &'a Object, uploads: &mut HashSet<&'a str>) -> Option<V
     )
 }
 
-pub fn read_response(bytes: &[u8], content: &Value) -> Result<Value> {
+pub fn read_response(bytes: &[u8], content: &Content) -> Result<Value> {
     reading(
         bytes,
         "That answer record does not answer this brief's points.",
         |object| {
-            if content.get("spec")?.as_u64()? != CURRENT_SPEC {
-                return None;
-            }
-            let content_points = content.get("points")?.as_array()?;
+            // No rule this CLI knows says what an answer to such a brief means.
+            content.rules?;
+            let content_points = content.fields.get("points")?.as_array()?;
             let note = text(object, "note", NOTE)?;
             let points = array(object, "points", content_points.len(), content_points.len())?
                 .iter()
@@ -376,7 +474,7 @@ pub fn check_brief(input: &Value) -> Result<Value> {
         .collect::<Result<Vec<_>>>()?;
     input.known(&["title", "body", "repo", "branch", "agent", "points"])?;
     Ok(
-        json!({"spec":CURRENT_SPEC,"title":title,"body":body,"repo":repo,"branch":branch,"agent":agent,"points":points}),
+        json!({"spec":CURRENT_SPEC,"protocol":written(ENTRIES),"title":title,"body":body,"repo":repo,"branch":branch,"agent":agent,"points":points}),
     )
 }
 
@@ -655,6 +753,117 @@ mod tests {
     }
 
     #[test]
+    fn published_date_verdicts() {
+        let fixtures: Value =
+            serde_json::from_str(include_str!("../vectors/validation/dates.json")).unwrap();
+        let dates = |list: &Value| -> Vec<String> {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|date| date.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let implemented = ENTRIES.iter().map(|entry| entry.date.to_owned());
+        assert_eq!(dates(&fixtures["entries"]), implemented.collect::<Vec<_>>());
+        let decode = |case: &Value| {
+            STANDARD
+                .decode(case["plaintext"].as_str().unwrap())
+                .unwrap()
+        };
+
+        let mut briefs = HashMap::new();
+        for case in fixtures["content"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let read = read_content(&decode(case));
+            assert_eq!(
+                read.is_ok(),
+                case["valid"] == true,
+                "{name}: {}",
+                case["rule"]
+            );
+            let Ok(content) = read else { continue };
+            let decision = case["decision"].as_str().unwrap();
+            match decision {
+                "newer-spec" | "unsupported" => {
+                    assert_eq!(content.rules, None, "{name}");
+                    assert_eq!(content.fields["spec"] == 1, decision == "unsupported");
+                    assert_eq!(
+                        [
+                            &content.fields["body"],
+                            &content.fields["branch"],
+                            &content.fields["points"]
+                        ],
+                        [&json!(""), &Value::Null, &json!([])],
+                        "{name}"
+                    );
+                }
+                entry => assert_eq!(content.rules, Some(entry), "{name}"),
+            }
+            briefs.insert(name, content);
+        }
+        for case in fixtures["responses"].as_array().unwrap() {
+            let brief = &briefs[case["brief"].as_str().unwrap()];
+            assert_eq!(
+                read_response(&decode(case), brief).is_ok(),
+                case["valid"] == true,
+                "{}: {}",
+                case["name"],
+                case["rule"]
+            );
+        }
+        // Not even a response that would fit the points left of such a brief: none.
+        for brief in briefs.values().filter(|brief| brief.rules.is_none()) {
+            assert!(read_response(br#"{"note":"Ship it.","points":[]}"#, brief).is_err());
+        }
+
+        let changelog: Vec<Entry<'_>> = fixtures["changelog"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| Entry {
+                date: entry["date"].as_str().unwrap(),
+                decision_rules: entry["decisionRules"] == true,
+            })
+            .collect();
+        for case in fixtures["resolve"].as_array().unwrap() {
+            let protocol = case["protocol"]
+                .as_str()
+                .map(|text| serde_json::from_str::<Value>(text).unwrap());
+            let decision = rules(protocol.as_ref(), &changelog).unwrap_or("unsupported");
+            assert_eq!(decision, case["decision"], "{}", case["rule"]);
+        }
+        for case in fixtures["writes"].as_array().unwrap() {
+            let implements = case["implements"].as_str().unwrap();
+            let known: Vec<_> = changelog
+                .iter()
+                .copied()
+                .filter(|entry| entry.date <= implements)
+                .collect();
+            assert_eq!(written(&known), case["protocol"], "{implements}");
+        }
+
+        // Where the CLI writes `protocol` is where the vectors put it, right after `spec`.
+        let draft = check_brief(&json!({"title":"Ship?","points":[{"title":"Ship?"}]})).unwrap();
+        assert_eq!(draft["protocol"], written(ENTRIES));
+        let dated = fixtures["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == "date-first-entry")
+            .unwrap();
+        let dated: Value = serde_json::from_slice(&decode(dated)).unwrap();
+        let keys = |value: &Value| {
+            value
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&draft), keys(&dated));
+    }
+
+    #[test]
     fn an_object_is_never_read_as_a_number() {
         // serde_json's feature that keeps each number as its text reads this object as a number
         // wherever it is, so the CLI must not turn it on: the spec refuses an object for a number.
@@ -706,9 +915,13 @@ mod tests {
         assert_eq!(content["title"], "Should it ship?");
         assert_eq!(content["repo"], Value::Null);
         assert_eq!(content["points"][0]["options"][0]["label"], "Yes");
+        let mut fields = content.clone();
+        fields.as_object_mut().unwrap().shift_remove("protocol");
         assert_eq!(
-            read_content(&serde_json::to_vec(&content).unwrap()).unwrap(),
-            content
+            read_content(&serde_json::to_vec(&content).unwrap())
+                .unwrap()
+                .fields,
+            fields
         );
         assert!(check_brief(&json!({"title":"Ship?","points":[{"title":"Ship?","options":[{"label":"Yes"},{"label":"yes"}]}]})).is_err());
     }

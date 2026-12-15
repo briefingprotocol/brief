@@ -15,7 +15,7 @@ npm install -g @briefingprotocol/brief
 brief --help
 ```
 
-To update it, `npm install -g @briefingprotocol/brief` again. A brief from a newer version of the format, or a server that speaks a newer spec version, makes `brief` say it is out of date and leave the update to you: it never runs an installer itself.
+To update it, `npm install -g @briefingprotocol/brief` again. A brief posted by a newer `brief` that this one can't read, written in a newer version of the format or under protocol rules dated after any it knows, makes `brief` say it is too old to read it, and a server that needs a newer `brief` says so (`426`); either way it leaves the update to you: it never runs an installer itself.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -75,7 +75,7 @@ Exit codes: 0 success, 1 error (the message says why; for `brief when`, Briefing
 
 The server is sent only the credential's server token (`bpa_...`) as the bearer token, and encrypted records. Nothing prints or logs the credential or any part of it, and no message prints the API URL's value: messages say where it came from. API requests never follow redirects.
 
-`wait` keeps polling through anything that can pass: no network, a request past its time limit or cut off, a 5xx, 408 or 429, or a reply that is not what it should be. Only a 401, 403, 404 or a redirect end it, each as an error with exit 1, and only a status of `answered`, `done` or `cancelled` whose record opens ends it with a result. `--timeout` bounds how long it waits for an answer, not how long fetching one takes, so an answer found at the last moment is still printed. A brief written under a newer spec version than this CLI knows ends the wait with exit 1 and a sentence saying the CLI is too old to read it.
+`wait` keeps polling through anything that can pass: no network, a request past its time limit or cut off, a 5xx, 408 or 429, or a reply that is not what it should be. Only a 401, 403, 404 or a redirect end it, each as an error with exit 1, and only a status of `answered`, `done` or `cancelled` whose record opens ends it with a result. `--timeout` bounds how long it waits for an answer, not how long fetching one takes, so an answer found at the last moment is still printed. A brief written under a newer spec version than this CLI knows, or dated after the newest protocol rules it implements, ends the wait with exit 1 and a sentence saying the CLI is too old to read it, before its answer is fetched.
 
 ### Reading the log
 
@@ -120,7 +120,7 @@ The run-time dependencies are bundled and pinned to exact versions: `zod` for th
 - `src/main.ts`: argument parsing, dispatch and error printing. `src/help.ts`: all help text.
 - `src/api.ts`: the server, as the commands see it. Images go up in two requests, both to the server: `POST /uploads` with the record's size, then `PUT /uploads/:id` with the record. Every reply is checked against a schema before it is used, every record is opened before anything of it is printed, every request has a time limit and a cap on what it reads, and nothing an error reply holds is printed: the sentences come from `src/refusal.ts`.
 - `src/crypto.ts`: end-to-end encryption for an environment: the credential, key derivation, sealing and opening records, and pairing by QR code. Pure functions. `src/xwing.ts` loads the Rust core's wasm on first use: the bytes inlined in the bundle, or `../rust/dist/` when run from source. `src/crypto-device.ts` is the device's side, for the tests and the vector scripts only: nothing under `src/main.ts` imports it, and a test checks that the bundle carries none of it.
-- `src/plaintext.ts`, `src/strict-json.ts`, `src/text.ts`: what a decrypted content, response, outcome or cancellation must hold, the strict JSON rules, and the rules for text (length in scalars, white space, line breaks). `src/validate.ts` builds the brief file's checks from the same rules.
+- `src/plaintext.ts`, `src/strict-json.ts`, `src/text.ts`: what a decrypted content, response, outcome or cancellation must hold, the strict JSON rules, and the rules for text (length in scalars, white space, line breaks). `src/validate.ts` builds the brief file's checks from the same rules. `src/changelog.ts`: the dates of the protocol's changelog entries this CLI implements, the one place they are written, which every brief declares as `protocol` and every request sends as `Briefing-Protocol-Version`, and how a brief's date is read.
 - `src/send.ts`, `src/image.ts`: checking a brief and its images, sealing, uploading and storing, wherever the images come from. `src/post.ts`: `brief post`, reading the brief file and its image files. `src/wait.ts`: polling; `src/terminal-wait.ts`, the same with a wait a signal ends logged.
 - `src/pair.ts`, `src/pair-code.ts`, `src/pair-name.ts`, `src/qr.ts`: pairing, by pasting a credential or by QR code, at a terminal. `src/pairing.ts`: the requests of pairing by QR code (leaving the one-time key, reading the seal, registering), with no terminal. `src/welcome.ts`: the welcome brief `pair` sends once it has saved the credential; `src/terminal-welcome.ts`: the wait for its answer at a terminal.
 - `src/when.ts`: `brief when`, what an agent runs once per session before its first brief: whether Briefing Room can be used here, the delay, and how to wait in this harness.

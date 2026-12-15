@@ -45,7 +45,7 @@ pub fn check_id(id: &str) -> Result<()> {
 
 struct OpenedBrief {
     record: Vec<u8>,
-    content: Value,
+    content: plaintext::Content,
 }
 
 fn text<'a>(value: &'a Value, field: &str) -> &'a str {
@@ -113,14 +113,8 @@ fn metadata(
     limit: Duration,
     abort: impl FnMut() -> bool,
 ) -> Result<Value> {
-    let reply = client.request_interruptible(
-        Method::GET,
-        &format!("/briefs/{id}"),
-        None,
-        limit,
-        false,
-        abort,
-    )?;
+    let reply =
+        client.request_interruptible(Method::GET, &format!("/briefs/{id}"), None, limit, abort)?;
     let meta = client.checked_json(
         reply,
         &[],
@@ -150,7 +144,7 @@ fn open_brief_record(
 }
 
 fn readable(client: &Client, id: &str, meta: &mut Value, opened: &OpenedBrief) -> Result<()> {
-    if newer(&opened.content) || !STATUSES.contains(&status(meta)) {
+    if opened.content.rules.is_none() || !STATUSES.contains(&status(meta)) {
         return Err(refusal::too_old(id));
     }
     full_meta(client, meta, false)
@@ -290,7 +284,7 @@ fn assemble_opened(
         }
         _ => (),
     }
-    let mut brief = assemble_full(id, &meta, &opened.content, client.name.as_deref());
+    let mut brief = assemble_full(id, &meta, &opened.content.fields, client.name.as_deref());
     brief["response"] = response;
     brief["outcome"] = outcome;
     brief["cancelReason"] = cancellation;
@@ -302,7 +296,8 @@ pub fn show(client: &Client, id: &str) -> Result<Value> {
     assemble_opened(client, id, meta, &opened, None, || false).map(|(brief, _)| brief)
 }
 
-pub fn list(client: &Client) -> Result<Vec<Value>> {
+/// Each brief, and whether this CLI can read its decisions.
+pub fn list(client: &Client) -> Result<Vec<(Value, bool)>> {
     let reply = client.json(
         Method::GET,
         "/briefs?newest=20",
@@ -325,9 +320,14 @@ pub fn list(client: &Client) -> Result<Vec<Value>> {
     for row in &mut rows {
         let id = text(row, "id").to_owned();
         let opened = open_brief_record(client, &id, false, REQUEST_LIMIT, || false)?;
-        let unfamiliar = newer(&opened.content) || !STATUSES.contains(&status(row));
+        // A brief of an unsupported date still has its metadata checked as ever: only a newer
+        // spec version may hold metadata this CLI does not know.
+        let unfamiliar = newer(&opened.content.fields) || !STATUSES.contains(&status(row));
         full_meta(client, row, unfamiliar)?;
-        briefs.push(assemble(&id, row, &opened.content, client.name.as_deref()));
+        briefs.push((
+            assemble(&id, row, &opened.content.fields, client.name.as_deref()),
+            opened.content.rules.is_some(),
+        ));
     }
     Ok(briefs)
 }
@@ -569,7 +569,6 @@ fn send(
         &format!("/briefs/{id}"),
         Some(Body::Brief(record, spec)),
         REQUEST_LIMIT,
-        false,
         abort,
     )?;
     let mut meta = client.checked_json(stored, &[200, 201], About::default())?;

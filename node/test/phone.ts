@@ -1,7 +1,7 @@
 // The phone's side of the API, for tests: it creates an inbox, adds environments (making their
 // credentials as the app does) and opens and answers briefs with crypto-device.ts. It talks HTTP,
 // so it works against the stub and against a real server alike.
-import { readCapped } from "../src/api.ts";
+import { VERSION_HEADERS, readCapped } from "../src/api.ts";
 import { PAIRING_LINK_PREFIX, RECORD_CAPS, formatCredential, pairingId, recordHash, type RecordType } from "../src/crypto.ts";
 import { readCancellation, readOutcome } from "../src/plaintext.ts";
 import { lowercaseEachScalar } from "../src/text.ts";
@@ -25,7 +25,8 @@ import {
 export class Phone {
   readonly apiUrl: string;
   readonly root = newRoot();
-  private token = "";
+  // The inbox's phone token, which a test sends requests of its own with.
+  token = "";
 
   constructor(apiUrl: string) {
     this.apiUrl = apiUrl;
@@ -143,7 +144,7 @@ export class Phone {
   }
 
   private fetch(method: string, path: string, body?: object | Buffer): Promise<Response> {
-    const headers: Record<string, string> = { "Briefing-Protocol-Spec": "1" };
+    const headers: Record<string, string> = { ...VERSION_HEADERS };
     if (this.token && !path.startsWith("/one-time-keys/")) headers.authorization = `Bearer ${this.token}`;
     let payload: string | Uint8Array<ArrayBuffer> | undefined;
     if (Buffer.isBuffer(body)) {

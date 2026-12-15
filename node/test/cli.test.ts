@@ -20,8 +20,10 @@ import { join, posix, win32 } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test";
 import { proposedName } from "../src/pair-name.ts";
-import { PAIRING_LINK_PREFIX, formatCredential, newBriefId, pairingCodeTag, pairingLink, pairingPayload, parseCredential, sealBrief } from "../src/crypto.ts";
+import { PAIRING_LINK_PREFIX, formatCredential, newBriefId, openOwnBrief, pairingCodeTag, pairingLink, pairingPayload, parseCredential, sealBrief } from "../src/crypto.ts";
+import { readContent } from "../src/plaintext.ts";
 import { Api } from "../src/api.ts";
+import { NEWEST } from "../src/changelog.ts";
 import { sendBrief } from "../src/post.ts";
 import { DEFAULT_API_URL } from "../src/config.ts";
 import { fullyQualified, writePrivately } from "../src/local-files.ts";
@@ -1275,6 +1277,18 @@ describe("a brief this CLI is too old to read", () => {
   // As a later CLI with this credential would seal it: points of a shape this one can't read.
   const newerRecord = (id: string) =>
     sealBrief(parseCredential(credential), id, { spec: 2, title: "SECRET-NEWER-TITLE", repo: null, agent: null, points: [{ sketch: "a board" }] });
+  // A brief this CLI can't read, of each kind: of a newer spec version; or of this one, dated after every
+  // entry this CLI implements, or with a `protocol` that is no date. Each is a whole spec-1 content otherwise.
+  const UNREADABLE: [string, (id: string) => Promise<Buffer>][] = [
+    ["a newer spec version", newerRecord],
+    ["a later date", (id) => datedRecord(id, "9999-12-31")],
+    ["a protocol that is no date", (id) => datedRecord(id, 5)],
+  ];
+  async function datedRecord(id: string, protocol: unknown): Promise<Buffer> {
+    // Read from the record the CLI stored, with no request, so a test counts the CLI's alone.
+    const { spec, ...content } = readContent(openOwnBrief(parseCredential(credential), id, stub.briefs.get(id)!.record));
+    return sealBrief(parseCredential(credential), id, { spec, protocol, ...content, title: "SECRET-NEWER-TITLE" });
+  }
 
   // The brief in `status`, with the record the status says it has, which the CLI must never fetch.
   function setStatus(id: string, status: string): void {
@@ -1293,41 +1307,72 @@ describe("a brief this CLI is too old to read", () => {
     return { result, asked };
   }
 
-  test("show, wait and done open the brief record first and stop there on a brief of a newer spec version, whatever its status, fetching nothing else", async () => {
+  test("show, wait and done open the brief record first and stop there on a brief of a newer spec version or a date this CLI does not support, whatever its status, fetching nothing else", async () => {
     writePairedConfig();
-    for (const status of STATUSES) {
-      const id = await postBrief(specBrief);
-      stub.briefs.get(id)!.record = await newerRecord(id);
-      setStatus(id, status);
-      for (const args of [["show", id], ["show", id, "--json"], ["wait", id], ["wait", id, "--json"], ["done", id, "Did it."]]) {
-        const { result, asked } = await requested(id, args);
-        assert.deepEqual([result.code, result.stdout, result.stderr], [1, "", tooOld(id)], `${status}: ${args.join(" ")}`);
-        assert.deepEqual(asked, ["GET /", "GET /record"], `${status}: ${args.join(" ")}`);
+    for (const [kind, unreadable] of UNREADABLE) {
+      for (const status of STATUSES) {
+        const id = await postBrief(specBrief);
+        stub.briefs.get(id)!.record = await unreadable(id);
+        setStatus(id, status);
+        for (const args of [["show", id], ["show", id, "--json"], ["wait", id], ["wait", id, "--json"], ["done", id, "Did it."]]) {
+          const { result, asked } = await requested(id, args);
+          assert.deepEqual([result.code, result.stdout, result.stderr], [1, "", tooOld(id)], `${kind}, ${status}: ${args.join(" ")}`);
+          assert.deepEqual(asked, ["GET /", "GET /record"], `${kind}, ${status}: ${args.join(" ")}`);
+        }
+        // Never picked up, so the brief is as it was.
+        assert.equal(stub.briefs.get(id)!.status, status);
+        assert.equal(stub.briefs.get(id)!.outcome, undefined);
+        stub.briefs.delete(id);
       }
-      // Never picked up, so the brief is as it was.
-      assert.equal(stub.briefs.get(id)!.status, status);
-      assert.equal(stub.briefs.get(id)!.outcome, undefined);
-      stub.briefs.delete(id);
     }
     assert.doesNotMatch(runs.map((r) => r.stdout + r.stderr).join(""), /SECRET-NEWER-TITLE/);
   });
 
-  test("against a server of a newer spec version, the stop adds its one sentence after the line that says so", async () => {
+  test("list shows a brief of a date this CLI does not support by its title alone, fetching no answer, and checks its metadata as ever", async () => {
     writePairedConfig();
-    const id = await postBrief(specBrief);
-    stub.briefs.get(id)!.record = await newerRecord(id);
-    const outOfDate =
-      "brief: This CLI may be out of date: the server speaks spec 2, and this CLI speaks 1. " +
-      "Once this command is done, stop and tell the user, who decides whether to update the brief CLI.\n";
-    stub.spec = 2;
-    try {
-      for (const args of [["show", id], ["wait", id, "--json"], ["done", id, "Did it."]]) {
-        const { result, asked } = await requested(id, args);
-        assert.deepEqual([result.code, result.stdout, result.stderr], [1, "", outOfDate + tooOld(id)], args.join(" "));
-        assert.deepEqual(asked, ["GET /", "GET /record"], args.join(" "));
+    for (const [kind, unreadable] of UNREADABLE.slice(1)) {
+      const id = await postBrief(specBrief);
+      stub.briefs.get(id)!.record = await unreadable(id);
+      setStatus(id, "answered");
+      try {
+        const { result: listed, asked } = await requested(id, ["list"]);
+        assert.equal(listed.code, 0, listed.stderr);
+        assert.match(listed.stdout.split("\n")[0], new RegExp(`^${id}\\s+answered\\s+\\d+s ago\\s+SECRET-NEWER-TITLE \\(this CLI is too old to read the rest\\)$`), kind);
+        assert.deepEqual(asked, ["GET /record"], kind);
+
+        const { result: json, asked: askedJson } = await requested(id, ["list", "--json"]);
+        assert.equal(json.code, 0, json.stderr);
+        const row = JSON.parse(json.stdout)[0];
+        assert.deepEqual(
+          [row.id, row.status, row.spec, row.title, row.body, row.branch, row.points],
+          [id, "answered", 1, "SECRET-NEWER-TITLE", "", null, []],
+          kind,
+        );
+        // Whether the CLI can read it is the row's text alone, never a field of the brief object.
+        assert.ok(!("unsupportedDate" in row || "readable" in row || "protocol" in row), kind);
+        assert.deepEqual(askedJson, ["GET /record"], kind);
+        assert.equal(stub.briefs.get(id)!.status, "answered");
+
+        // Unlike a newer spec version's, its metadata is held to this spec version's shape.
+        (stub.briefs.get(id) as { answeredAt: unknown }).answeredAt = { at: 1_795_726_800 };
+        const strict = await run(["list"]);
+        assert.deepEqual([strict.code, strict.stdout], [1, ""], kind);
+        assert.match(strict.stderr, /wasn't what it should be/);
+      } finally {
+        stub.briefs.delete(id);
       }
-    } finally {
-      stub.spec = 1;
+    }
+  });
+
+  test("cancel withdraws a brief this CLI is too old to read as any other, opening no record", async () => {
+    writePairedConfig();
+    for (const [kind, unreadable] of UNREADABLE) {
+      const id = await postBrief(specBrief);
+      stub.briefs.get(id)!.record = await unreadable(id);
+      const { result, asked } = await requested(id, ["cancel", id, "Not needed."]);
+      assert.deepEqual([result.code, result.stdout, result.stderr], [0, `Cancelled brief ${id}.\n`, ""], kind);
+      assert.deepEqual(asked, ["POST /cancellation"], kind);
+      assert.equal(stub.briefs.get(id)!.status, "cancelled");
       stub.briefs.delete(id);
     }
   });
@@ -1383,16 +1428,17 @@ describe("a brief this CLI is too old to read", () => {
     }
   });
 
-  test("post --wait opens the brief record it stored before it waits, and stops on a brief of a newer spec version, whatever its status", async () => {
+  test("post --wait opens the brief record it stored before it waits, and stops on a brief of a newer spec version or a date this CLI does not support, whatever its status", async () => {
     writePairedConfig();
-    for (const [status, json] of [...STATUSES.map((status) => [status, true] as const), ["waiting", false] as const]) {
-      // The server holds a newer record under the id by the time post --wait first reads it.
+    const cases = UNREADABLE.flatMap(([, unreadable]) => [...STATUSES.map((status) => [unreadable, status, true] as const), [unreadable, "waiting", false] as const]);
+    for (const [unreadable, status, json] of cases) {
+      // The server holds a record this CLI can't read under the id by the time post --wait first reads it.
       let id: string | undefined;
       stub.onRequest = async (method, route) => {
         const meta = route.match(/^\/briefs\/(br_[a-z0-9]{20})$/);
         if (method !== "GET" || !meta || id) return;
         id = meta[1];
-        stub.briefs.get(id)!.record = await newerRecord(id);
+        stub.briefs.get(id)!.record = await unreadable(id);
         setStatus(id, status);
       };
       try {
@@ -2774,40 +2820,23 @@ describe("pair by QR code", () => {
     }
   });
 
-  test("a newer server is said only from the key publication before drawing, never under the code while it waits", async () => {
-    const behind = /This CLI may be out of date/g;
+  test("every pairing request carries the date and the spec version, and a server that states later ones is never mentioned", async () => {
+    stub.spec = 2;
+    stub.date = "9999-12-31";
     try {
-      // Newer from the start: said once, from the publication before drawing.
-      // Only the request before drawing says it: the sentence is on the screen by the time the link is drawn.
-      stub.spec = 2;
-      let saidAtLink = -1;
-      const first = await pairByCode(["--name", "studio"], {
-        onLink: async (link, _child, stderr) => {
-          await sleep(100);
-          saidAtLink = stderr().match(behind)?.length ?? 0;
-          stub.spec = 1;
-          return phone.scan(link);
-        },
-      });
-      assert.equal(first.code, 0, first.stderr);
-      assert.equal(saidAtLink, 1, first.stderr);
-      assert.equal(first.stderr.match(behind)?.length, 1, first.stderr);
-
-      // Newer in the replies to the polls and the registration only (the stub sets the header before
-      // onRequest sees a request, so a change applies from the next reply): nothing is said.
-      stub.spec = 1;
-      let reads = 0;
-      let registered = 0;
-      stub.onRequest = (method, route) => {
-        if (method === "GET" && route.startsWith("/pairings/") && ++reads === 1) stub.spec = 2;
-        if (method === "POST" && REGISTER.test(route) && ++registered === 1) stub.spec = 1;
-      };
-      const later = await pairByCode(["--name", "studio"], { onLink: async (link) => (await sleep(200), phone.scan(link)) });
-      assert.equal(later.code, 0, later.stderr);
-      assert.ok(reads >= 2 && registered === 1, `${reads} ${registered}`);
-      assert.doesNotMatch(later.stderr, behind);
+      const from = stub.requests.length;
+      const paired = await pairByCode(["--name", "studio"], { onLink: async (link) => (await sleep(200), phone.scan(link)) });
+      assert.equal(paired.code, 0, paired.stderr);
+      const api = stub.requests.slice(from).filter((r) => r.path.startsWith("/api/v1/"));
+      assert.ok(publications().length > 0 && reads().length > 0 && registrations().length > 0);
+      assert.deepEqual(
+        api.filter((r) => r.headers["briefing-protocol-version"] !== NEWEST || r.spec !== "1").map((r) => `${r.method} ${r.path}`),
+        [],
+      );
+      assert.doesNotMatch(paired.stderr, /out of date|spec 2|9999|newer/i);
     } finally {
       stub.spec = 1;
+      stub.date = NEWEST;
     }
   });
 
@@ -5861,34 +5890,61 @@ describe("the log", () => {
   });
 });
 
-describe("the spec version", () => {
-  test("every request says it; a newer server gets one line on stderr per command and stdout is unchanged", async () => {
+describe("the version header", () => {
+  test("every request carries the date and the spec version; a server that states later ones changes nothing printed", async () => {
     writePairedConfig();
     const id = await postBrief(specBrief);
     stub.answerAfter.set(id, [2, await phone.sealAnswer(id, specResponse)]);
     const sent = stub.requests.length;
     const current = await run(["wait", id]);
     assert.equal(current.stderr, "");
-    assert.ok(stub.requests.slice(sent).every((request) => request.spec === "1"));
+    const unmarked = (from: number) =>
+      stub.requests.slice(from).filter((r) => r.headers["briefing-protocol-version"] !== NEWEST || r.spec !== "1").map((r) => `${r.method} ${r.path}`);
+    assert.deepEqual(unmarked(sent), []);
 
     const later = await postBrief(specBrief);
     stub.answerAfter.set(later, [2, await phone.sealAnswer(later, specResponse)]);
     stub.spec = 2;
+    stub.date = "9999-12-31";
     try {
-      const behind = await run(["wait", later]);
-      assert.equal(behind.code, 0);
-      assert.equal(behind.stdout, expectedAnswer(later));
-      assert.equal(
-        behind.stderr,
-        "brief: This CLI may be out of date: the server speaks spec 2, and this CLI speaks 1. " +
-          "Once this command is done, stop and tell the user, who decides whether to update the brief CLI.\n",
-      );
-      // An error from the server still gets the line, and the CLI's sentence for the error after it.
+      const from = stub.requests.length;
+      const waited = await run(["wait", later]);
+      assert.deepEqual([waited.code, waited.stdout, waited.stderr], [0, expectedAnswer(later), ""]);
       const missing = await run(["show", "br_00000000000000000000"]);
-      assert.equal(missing.code, 1);
-      assert.match(missing.stderr, /^brief: This CLI may be out of date: .*\nbrief: The server says there is no brief br_0{20} /);
+      assert.deepEqual([missing.code, missing.stderr], [1, noSuchBrief("br_00000000000000000000")]);
+      const listed = await run(["list", "--json"]);
+      assert.equal(listed.stderr, "");
+      assert.deepEqual(unmarked(from), []);
     } finally {
       stub.spec = 1;
+      stub.date = NEWEST;
+    }
+  });
+
+  // The relay's side of the header, as the stub reads it, against every request case of the vectors:
+  // storing a brief declared at spec version 1 or 2, and answering one declared at 2.
+  test("the stub decides 426 from a request's date as the vectors say", async () => {
+    writePairedConfig();
+    const { requests } = JSON.parse(readFileSync(new URL("../../vectors/validation/dates.json", import.meta.url), "utf8")) as {
+      requests: { name: string; headers: Record<string, string>; storeBriefSpec1: string; storeBriefSpec2: string; answerBriefSpec2: string }[];
+    };
+    const parsed = parseCredential(credential);
+    const send = (method: string, path: string, headers: Record<string, string>, token: string, body: Buffer) =>
+      fetch(`${stub.url}/api/v1${path}`, { method, headers: { ...headers, authorization: `Bearer ${token}`, "content-type": "application/octet-stream" }, body: new Uint8Array(body) });
+    const verdict = (res: Response) => (res.ok ? "stored" : String(res.status));
+    for (const entry of requests) {
+      for (const [spec, expected] of [[1, entry.storeBriefSpec1], [2, entry.storeBriefSpec2]] as const) {
+        const id = newBriefId();
+        const record = await sealBrief(parsed, id, { spec, title: "Stored", repo: null, agent: null, points: [] });
+        const res = await send("PUT", `/briefs/${id}`, { ...entry.headers, "Briefing-Protocol-Brief-Spec": String(spec) }, parsed.serverToken, record);
+        assert.equal(verdict(res), expected, `${entry.name}: store at ${spec}`);
+        stub.briefs.delete(id);
+      }
+      const id = await postBrief(specBrief);
+      stub.briefs.get(id)!.spec = 2;
+      const res = await send("POST", `/briefs/${id}/answer`, entry.headers, phone.token, await phone.sealAnswer(id, specResponse));
+      assert.equal(verdict(res), entry.answerBriefSpec2, `${entry.name}: answer`);
+      stub.briefs.delete(id);
     }
   });
 });

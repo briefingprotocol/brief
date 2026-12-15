@@ -5,6 +5,7 @@
 // reading) are the only rules either side has of its own. A plaintext that breaks any rule is refused
 // as a record that did not open, in the CLI's own words: which rule it broke is not said.
 import type { BriefResponse, Content, Image, Option, Point, PointAnswer } from "./brief.ts";
+import { entryFor } from "./changelog.ts";
 import { CONTENT_SPEC, CryptoError, MAX_IMAGE_BYTES } from "./crypto.ts";
 import { StrictJsonError, parseStrictJson } from "./strict-json.ts";
 import { isOneLine, isTrimmed, isWellFormed, scalarLength } from "./text.ts";
@@ -151,10 +152,12 @@ const SHA256 = /^[0-9a-f]{64}$/;
 /**
  * The content of a brief record. A brief of a newer spec version than this CLI's is read from the fields
  * every spec version keeps alone (its `spec` above CONTENT_SPEC says so), with no body, branch or
- * points, since what they hold may mean something this CLI doesn't know.
+ * points, since what they hold may mean something this CLI doesn't know. So is a brief of this spec
+ * version whose date this CLI does not support, once every rule of its spec version has passed: its
+ * `protocol` never makes a content refused, only unread (`unsupportedDate`).
  */
 export function readContent(plaintext: Uint8Array): Content {
-  return reading(plaintext, "That brief record does not hold a brief.", (value) => {
+  return reading(plaintext, "That brief record does not hold a brief.", (value): Content => {
     const content = object(value);
     const spec = number(content, "spec", 1, Number.MAX_SAFE_INTEGER);
     const title = text(content, "title", TEXT.title);
@@ -166,8 +169,20 @@ export function readContent(plaintext: Uint8Array): Content {
     }
     const uploads = new Set<string>();
     const points = array(content, "points", COUNTS.points).map((value, i) => readPoint(object(value), i, uploads));
-    return { spec, title, body: text(content, "body", TEXT.body), repo, branch: nullableText(content, "branch", TEXT.origin), agent, points };
+    const read = { spec, title, body: text(content, "body", TEXT.body), repo, branch: nullableText(content, "branch", TEXT.origin), agent, points };
+    if (entryFor(Object.hasOwn(content, "protocol") ? content.protocol : undefined) === undefined) {
+      return { ...read, body: "", branch: null, points: [], unsupportedDate: true };
+    }
+    return read;
   });
+}
+
+/**
+ * Whether this CLI reads the brief's decisions: its spec version is one this CLI speaks and its date
+ * one it supports. Of any other brief it reads no answer and shows no point.
+ */
+export function readsDecisions(content: Content): boolean {
+  return content.spec <= CONTENT_SPEC && !content.unsupportedDate;
 }
 
 function readPoint(point: Obj, index: number, uploads: Set<string>): Point {
@@ -228,12 +243,12 @@ function readImage(image: Obj, uploads: Set<string>): Image {
 
 /**
  * The response of an answer record, against the content of the brief it answers. A response to a
- * brief of a newer spec version is never accepted, whatever it holds: no rule this CLI knows says what
- * it means.
+ * brief of a newer spec version, or of a date this CLI does not support, is never accepted, whatever
+ * it holds: no rule this CLI knows says what it means.
  */
 export function readResponse(plaintext: Uint8Array, content: Content): BriefResponse {
   return reading(plaintext, "That answer record does not answer this brief's points.", (value) => {
-    if (content.spec > CONTENT_SPEC) refuse();
+    if (!readsDecisions(content)) refuse();
     const response = object(value);
     const note = text(response, "note", TEXT.note);
     const answers = array(response, "points", { min: content.points.length, max: content.points.length });

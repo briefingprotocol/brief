@@ -4,12 +4,22 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ## Unreleased
 
+### Added
+
+- Every brief `brief post` and `brief pair` post carries the date of the protocol's decision rules it was written under, `"protocol": "2026-12-15"`, right after `"spec"` in its encrypted content (spec/protocol.md, The brief's date). A brief file still may not contain `protocol`, and `--json` output does not show it.
+- Every request to the server, pairing's included, sends `Briefing-Protocol-Version: 2026-12-15`, the newest entry of the protocol's changelog this CLI implements, beside `Briefing-Protocol-Spec: 1`.
+
 ### Changed
 
+- A brief whose date this CLI does not support (one later than 2026-12-15, or a `protocol` that is not a date) is treated as a brief of a newer spec version: `brief show`, `brief wait`, `brief post --wait` and `brief done` stop once its brief record has opened, say this CLI is too old to read it and exit 1, before fetching its answer, so it is never marked picked up; `brief list` shows its row with `(this CLI is too old to read the rest)`, and under `--json` with `body` `""`, `branch` `null` and no points; `brief cancel` withdraws it as any other. A brief with no `protocol`, as every brief posted before, is read as before.
 - `brief install --user` (or with no flag, `--no-hooks` or `--remove-hooks`) refuses a `CLAUDE_CONFIG_DIR` that is not an absolute path, before writing anything, as a relative `HOME` is refused: it would make a folder in the directory a command runs in pass for Claude Code's own, and the user's settings and skill would be written there. `brief pair` still pairs, and says in a warning that it installed nothing. `brief install --repo` and `brief when` leave Claude Code's user copy of the skill out of what they compare. On Windows it needs a drive with its root or a share on a server, as a home does. An empty `CLAUDE_CONFIG_DIR` still means unset.
 - `brief pair`'s warning when it could not install the skill or the hooks says why, as the Node CLI's does.
 - Two checks that only a server that lies would fail are gone, as the spec's new trust model says: brief metadata that names another well-formed brief id is read as the brief asked for (the id must still have a brief id's shape, and the id printed is still always the one you gave), and an image upload is stored once the server answers `200`, without its receipt having to repeat the upload's id and size (any other `2xx` still fails the post). Nothing an honest server sends is handled differently.
 - References to the specification's files follow its new layout (`spec/wire.md`, `spec/protocol.md`, and `cli/README.md` for the CLI's command contract), in comments and documentation only. Nothing the CLI does, prints or writes changes.
+
+### Removed
+
+- The line "This CLI may be out of date: the server speaks spec <n> ..." that a server stating a newer spec version made every command print. The CLI now says nothing about what version or date a server states; a server that needs a newer CLI answers `426 upgrade_required`, which `brief` already reports, and a newer CLI is announced only by its own check of crates.io.
 
 ## 0.1.2 - 2026-12-15
 
