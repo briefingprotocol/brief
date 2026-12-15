@@ -83,6 +83,25 @@ Each option chosen is printed as its id in brackets, then its label: `[o2] Leave
 
 `--json` prints the brief object of [The brief](format.md#the-brief) instead, put together from the metadata and the records the command opened: its `response` is the response as a reader reads it, the overall `note` and, under `points`, each answer's `id`, `option` or `options`, and `note`, with their sealed values, so a left point is its answer as sealed (`"option": null` or `"options": []`, with `"note": ""`). `list --json` prints the array of the briefs it lists, each without `response`, `outcome` and `cancelReason`, which `list` does not fetch.
 
+## What the specification leaves to the CLI
+
+The CLI's own choices where a rule of the specification is kept by a writer or a reader.
+
+### The brief file
+
+- `select` ([Rules](../spec/format.md#rules)) is optional in a brief file and defaults to `"one"`, the single choice. Use it for "which of these" over like items that have no alternatives of their own; findings that each have their own fix and alternatives stay one point each.
+- `requiresNote` ([Answering a brief](../spec/protocol.md#answering-a-brief)) is optional in a brief file and defaults to `false`. `option: null` with a note is what "Something else" in the app sends; agents never send that option themselves.
+- A point's `title` and every option `label` are one line, and the labels on one point differ ([Rules](../spec/format.md#rules)): `wait` prints titles and labels one to a line, so either would make the answer it prints ambiguous. Labels that differ only by case are different labels; the CLI refuses them in a brief file all the same ([Writing and reading](../spec/format.md#writing-and-reading)).
+- In a brief file `tagColor` ([Rules](../spec/format.md#rules)) is optional and is one of `gray`, `red`, `orange`, `yellow`, `green`, `blue`, or `null`; the CLI rejects any other value, and writes an omitted one as `null`.
+- The CLI reads an image's type and dimensions from the file itself with its image library, whatever the file's name says, and refuses any other file and one of more pixels ([Rules](../spec/format.md#rules)). `width` and `height` are the dimensions the library reports, swapped when it reports an EXIF orientation of 5 to 8.
+
+### Pairing and the credential
+
+- The CLI applies the same checks to a paste, a configuration file, `BRIEFING_TOKEN`, and the plaintext of a pairing seal ([The credential](../spec/wire.md#the-credential)).
+- The CLI refuses to pair by QR code with a server whose origin is longer than the link's 100 bytes, and `pair --token` has no such limit ([Pairing a computer by QR code](../spec/pairing.md#pairing-a-computer-by-qr-code)).
+- The name `pair` proposes in a pairing link is `--name`, or else the name saved by its last pairing by QR code (Configuration, above), or else the computer's host name up to its first `.` (so `Studio-MBP.local` proposes `studio-mbp`) ([Pairing a computer by QR code](../spec/pairing.md#pairing-a-computer-by-qr-code)).
+- The CLI's `environment` ([The environment's name](../spec/clients.md#the-environments-name)) is the name the computer saved when it was paired by QR code (the one in its pairing link, which the person confirmed on the phone; `name` in the config file, [CLI](#an-agent-side-client)), and the field is absent, not empty, when it has none: paired by pasting, or configured by `BRIEFING_TOKEN`. Every brief a CLI can read is its own environment's, so that is the one name it needs.
+
 ## The brief
 
 This is the brief as the CLI and the app hold it once they have fetched and decrypted its parts, and what `--json` prints. The server never has it in this form: it has the metadata ([API](relay.md)) and the records ([Records](#records)), and the comments say which part each field comes from.

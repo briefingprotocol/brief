@@ -4,11 +4,20 @@ Part of [spec 1.0](README.md). What the two kinds of client must do to work with
 
 ## The environment's name
 
-On the phone, `environment` is the server's name for the brief's environment (metadata) only when its name tag verifies ([The name tag](format.md#the-name-tag)); otherwise the app shows "Unverified environment". The CLI holds no key that can check a tag, so it never prints the server's name: its `environment` is the name the computer saved when it was paired by QR code (the one in its pairing link, which the person confirmed on the phone; `name` in the config file, [CLI](#an-agent-side-client)), and the field is absent, not empty, when it has none: paired by pasting, or configured by `BRIEFING_TOKEN`. Every brief a CLI can read is its own environment's, so that is the one name it needs.
+On the phone, `environment` is the server's name for the brief's environment (metadata) only when its name tag verifies ([The name tag](format.md#the-name-tag)); otherwise the app shows "Unverified environment". The CLI holds no key that can check a tag, so it never prints the server's name.
 
 ## Records a client can't open or fetch
 
 A record that can't be fetched leaves out only what it was for (the brief, an image, the response, the outcome or the reason), while a failed connection or a `401 unauthorized` fails the whole listing. A `2xx` reply not served as `application/octet-stream` (its type and subtype, compared without regard to case and without parameters; no `Content-Type` at all included) is a record that can't be fetched, never one refused, whatever its length.
+
+## An agent-side client
+
+The `brief` CLI's commands, what they print and their exit codes are in [its command contract](../cli/README.md). Whatever its commands, an agent-side client keeps these, given here in the CLI's words:
+
+- An API URL must be `https://`, except for `localhost` and `127.0.0.1`, so the token is never sent in the clear.
+- The CLI sends the server the server token inside the credential as a bearer token, and records. Every request goes to the server's own origin, an image record's bytes included: it never sends anything to an address, or with headers, that a reply names, and never follows a redirect.
+- The one request that may go to another origin is a check of the CLI's own package registry for a newer version of itself, which carries nothing of the environment's (no credential, token, id or name).
+- A CLI older than the server never says how to update: a server can send any number, and an agent told to run an installer would run what that server serves.
 
 ## An answering client
 
@@ -26,7 +35,7 @@ An app shows the server's name for a device only when there is a tag, it verifie
 
 ### Records it can't open
 
-**A brief whose brief record the phone refuses is shown all the same, as a brief it can't read**, so its agent is not left waiting on a brief nobody sees. While it is waiting it is a card on the pile, drawn and behaving as the card of a brief from a newer spec version ([A brief of a newer spec version](#a-brief-of-a-newer-spec-version)): it shows what the metadata gives (the environment's name when its name tag verifies, otherwise "Unverified environment", and how long the brief has waited) and says the brief can't be read, or that the app must be updated to read it when the record was refused at step 1 for a version byte the app does not know (a record over its cap never reaches step 1, so it is one that can't be read). It can't be gone into or answered, Later puts it aside, and it counts as waiting. Once it is not waiting, it is a line in History with the same words. Nothing but the server's metadata ties a record that did not open to an environment, so such a card is the server's word: a dishonest server can make any number of them under a real environment's name. A refused answer, outcome or cancellation leaves its brief shown without what it was for, as one that can't be fetched does.
+**A brief whose brief record the phone refuses is shown all the same, as a brief it can't read**, so its agent is not left waiting on a brief nobody sees. It can't be answered, and it counts as waiting. Nothing but the server's metadata ties a record that did not open to an environment, so such a brief is the server's word: a dishonest server can make any number of them under a real environment's name. A refused answer, outcome or cancellation leaves its brief shown without what it was for, as one that can't be fetched does.
 An app that could not open the answer record does not open the outcome, which names the answer record it follows.
 
 ### Checking an image
