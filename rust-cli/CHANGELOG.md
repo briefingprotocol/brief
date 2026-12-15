@@ -4,6 +4,10 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ## Unreleased
 
+### Changed
+
+- Two checks that only a server that lies would fail are gone, as the spec's new trust model says: brief metadata that names another well-formed brief id is read as the brief asked for (the id must still have a brief id's shape, and the id printed is still always the one you gave), and an image upload is stored once the server answers `200`, without its receipt having to repeat the upload's id and size (any other `2xx` still fails the post). Nothing an honest server sends is handled differently.
+
 ## 0.1.2 - 2026-12-15
 
 ### Added

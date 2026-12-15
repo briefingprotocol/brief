@@ -215,6 +215,27 @@ test(`pasted pairing, encrypted image and answer, and both CLI readers (${swift 
         assert.equal(refused.stdout, "");
       }
     }
+
+    // Metadata that names another well-formed brief is read as the brief asked for: both print the
+    // id they were given, and nothing of the reply's.
+    relay.lies.length = 0;
+    relay.lie("GET", new RegExp(`^/briefs/${nodeId}$`), (meta) => ({ ...meta, id }));
+    for (const client of [rust, node]) {
+      const output = await brief(client, ["show", nodeId, "--json"]);
+      assert.equal(JSON.parse(success(output, "show of metadata naming another brief")).id, nodeId);
+      assert.equal((output.stdout + output.stderr).includes(id), false);
+    }
+
+    // A 200 stores an upload whatever its receipt names; any other 2xx stores nothing.
+    for (const [receipt, status, code] of [[(body) => ({ ...body, id: "up_999999999999", size: 1 }), undefined, 0], [(body) => body, 202, 1]]) {
+      relay.lies.length = 0;
+      relay.lie("PUT", /^\/uploads\/[^/]+$/, receipt, status);
+      for (const client of [rust, node]) {
+        const posted = await brief(client, ["post", path]);
+        assert.equal(posted.code, code, posted.stderr);
+      }
+    }
+    relay.lies.length = 0;
   });
 });
 

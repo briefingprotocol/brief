@@ -69,6 +69,7 @@ const timestamp = z
 // that quotes nothing of it. Unknown fields are dropped.
 const STATUSES: readonly Status[] = ["waiting", "answered", "done", "cancelled"];
 const metaSchema = z.object({
+  // Its shape only: a command prints and acts on the id it asked for, never this one (assemble).
   id: z.string().refine(isBriefId),
   status: z.enum(STATUSES),
   spec: z.number().int().positive(),
@@ -100,7 +101,6 @@ const unfamiliarMetaSchema = metaSchema.extend({
 const listSchema = z.object({ briefs: z.array(z.unknown()) });
 // Only the id: a field an older server adds, such as an address to send the bytes to, is dropped unread.
 const reservationSchema = z.object({ id: z.string().refine(isUploadId) });
-const receiptSchema = z.object({ id: z.string(), size: z.number() });
 
 /** What the server keeps in the clear about a brief (the spec's Brief metadata), as checked. */
 export type Meta = z.infer<typeof metaSchema>;
@@ -237,15 +237,6 @@ export function assemble<S extends string = Status>(
 }
 
 /**
- * An upload's receipt must name the upload completed and the size sent; anything else is a reply
- * that is not what it should be. Exported for other callers that upload as the CLI does.
- */
-export function checkReceipt(server: ApiAddress, reply: unknown, id: string, size: number): void {
-  const receipt = receiptSchema.safeParse(reply);
-  if (!receipt.success || receipt.data.id !== id || receipt.data.size !== size) throw new MalformedReply(server);
-}
-
-/**
  * Opens a record: one that does not open is an error that says which and quotes nothing from it.
  * `named` is the brief's id when the agent named it, for the sentence (refusal.ts).
  */
@@ -288,9 +279,9 @@ export class Api {
     this.environmentName = options.environmentName;
   }
 
-  /** The brief's metadata. A reply that names any other brief is not what it should be. */
+  /** The brief's metadata. */
   async getMeta(id: string): Promise<Meta> {
-    return this.metaOf(id, await this.request("GET", `/briefs/${encodeURIComponent(id)}`, { about: { briefId: id } }));
+    return this.check(metaSchema, await this.request("GET", `/briefs/${encodeURIComponent(id)}`, { about: { briefId: id } }));
   }
 
   /**
@@ -300,7 +291,6 @@ export class Api {
   async getKeptMeta(id: string): Promise<KeptMeta> {
     const reply = await this.request("GET", `/briefs/${encodeURIComponent(id)}`, { about: { briefId: id } });
     const kept = this.check(keptMetaSchema, reply);
-    if (kept.id !== id) throw new MalformedReply(this.server);
     return { status: kept.status, createdAt: kept.createdAt, reply };
   }
 
@@ -322,7 +312,7 @@ export class Api {
     if (opened.content.spec > CONTENT_SPEC || !STATUSES.includes(kept.status as Status)) {
       throw new CliError(tooOldToRead(id), { logMessage: "This CLI is too old to read the brief." });
     }
-    return this.metaOf(id, kept.reply);
+    return this.check(metaSchema, kept.reply);
   }
 
   /**
@@ -376,8 +366,9 @@ export class Api {
 
   // The second look after an answer has opened, so the brief shows as done. The answer is in hand,
   // so a second look that fails for any reason (a reply that is not what it should be, a 5xx, no
-  // reply in time, no connection), or says anything but done or answered, keeps the first: the
-  // server can't turn an opened answer into a cancellation, and one bad moment can't lose it.
+  // reply in time, no connection) keeps the first, and one bad moment can't lose it. One that says
+  // anything but done or answered keeps it too: what is printed says answered or done only beside
+  // an answer that opened, and never says cancelled without a cancellation record that opened.
   private async lookAgain(id: string, first: Meta): Promise<Meta> {
     try {
       const again = await this.getMeta(id);
@@ -429,19 +420,19 @@ export class Api {
   /**
    * Uploads an image record of brief `briefId`, both steps to this server as every other request:
    * create the upload with the record's size, then PUT the record to it. Returns the upload's id once
-   * the server's receipt names it and the size sent.
+   * the server has answered the PUT 200: the relay is trusted to have stored what it accepted
+   * (spec/README.md, Trust model), so the receipt's fields are not read.
    */
   async uploadRecord(briefId: string, record: Uint8Array): Promise<string> {
     const json = { size: record.byteLength, briefId };
     // Created is 201 and the receipt 200: any other 2xx is a reply that is not what it should be.
     const { id } = this.check(reservationSchema, await this.request("POST", "/uploads", { json, statuses: [201] }));
-    const receipt = await this.request("PUT", `/uploads/${encodeURIComponent(id)}`, {
+    await this.request("PUT", `/uploads/${encodeURIComponent(id)}`, {
       send: record,
       limitMs: UPLOAD_MS,
       statuses: [200],
       about: { imageBytes: true },
     });
-    checkReceipt(this.server, receipt, id, record.byteLength);
     return id;
   }
 
@@ -455,13 +446,13 @@ export class Api {
       headers: { [BRIEF_SPEC_HEADER]: String(spec) },
       statuses: [200, 201],
     });
-    return this.metaOf(id, reply);
+    return this.check(metaSchema, reply);
   }
 
   /** Withdraws a waiting brief. A cancelled brief always has a cancellation record, reason or not. */
   async cancelBrief(id: string, reason: string | null): Promise<Meta> {
-    return this.metaOf(
-      id,
+    return this.check(
+      metaSchema,
       await this.request("POST", `/briefs/${encodeURIComponent(id)}/cancellation`, { send: sealCancellation(this.keys(id), { reason }), about: { briefId: id } }),
     );
   }
@@ -475,8 +466,8 @@ export class Api {
     const keys = this.keys(id);
     const answer = await this.getRecord(id, "answer");
     opening(id, "answer", () => readResponse(openAnswer(keys, answer, recordHash(opened.record)), opened.content));
-    return this.metaOf(
-      id,
+    return this.check(
+      metaSchema,
       await this.request("POST", `/briefs/${encodeURIComponent(id)}/outcome`, { send: sealOutcome(keys, recordHash(answer), { text }), about: { briefId: id } }),
     );
   }
@@ -490,12 +481,6 @@ export class Api {
     const parsed = schema.safeParse(reply);
     if (!parsed.success) throw new MalformedReply(this.server);
     return parsed.data;
-  }
-
-  private metaOf(id: string, reply: unknown): Meta {
-    const meta = this.check(metaSchema, reply);
-    if (meta.id !== id) throw new MalformedReply(this.server);
-    return meta;
   }
 
   // `named`: the agent named this brief, so a refusal may name it (list's ids are the server's).
