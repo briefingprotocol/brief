@@ -1,6 +1,6 @@
 # Pairing
 
-Part of [spec 1.0](README.md). How a computer is given its environment's credential, and a device joining an inbox the inbox's root, by QR code: the cryptography, built on [Brief format](format.md), and the requests, built on [Relay API](relay.md). It is a part of its own because someone who takes only the format can provision credentials their own way.
+Part of [the Briefing Protocol spec](README.md). How a computer is given its environment's credential, and a device joining an inbox the inbox's root, by QR code: the cryptography, built on [Brief format](format.md), and the requests, built on [Relay API](relay.md). It is a part of its own because someone who takes only the format can provision credentials their own way.
 
 ## Keys
 

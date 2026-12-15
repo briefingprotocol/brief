@@ -1,6 +1,6 @@
 # Wire format
 
-Part of [spec 1.0](README.md). The bytes: notation and forms, the algorithms, ids, keys, the credential, the name tags, the five records, how a reader opens a record before it reads its plaintext, and the version numbers on the wire. What each plaintext holds is in [Brief format](format.md).
+Part of [the Briefing Protocol spec](README.md). The bytes: notation and forms, the algorithms, ids, keys, the credential, the name tags, the five records, how a reader opens a record before it reads its plaintext, and the version numbers on the wire. What each plaintext holds is in [Brief format](format.md).
 
 ## Encryption
 
@@ -236,7 +236,7 @@ The key id and brief id a reader checks against, and derives keys from, are the 
 
 ### Versions
 
-- **The credential's prefix and a record's version byte are separate numbers**, and both are separate from the spec version. `bpk1_` changes only if what a credential holds changes. A record version names one fixed set of algorithms, labels and layouts: this section is version 1.
+- **The credential's prefix and a record's version byte are separate numbers**, and both are separate from the spec version and from the [changelog](changelog.md)'s dates, though each entry names the ones in force on its date. `bpk1_` changes only if what a credential holds changes. A record version names one fixed set of algorithms, labels and layouts: this section is version 1.
 - **A pairing link's version byte is a third**, separate from all of these. It changes only when the payload, the pairing id or the seal changes. A new purpose is added beside `0x01` under the same version, as linking a device (`0x02`) was. A link of any later version is at most 2,048 characters and starts with the same prefix, so every app reads its version byte and says to update rather than calling it damaged.
 - **A reader refuses a record whose version byte it does not know**, before anything else but the record's size cap: a record over its type's cap is refused for its size first, whatever its version byte ([Opening any record](#opening-any-record)).
 - **The `v1` inside a label is part of the label**, not a number that moves with either of these. A later record version uses new labels under the same root, and the same credentials unless it changes the KEM: the credential holds the inbox's X-Wing public key, so a new KEM needs new credentials.
