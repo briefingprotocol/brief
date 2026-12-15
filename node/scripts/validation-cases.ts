@@ -67,7 +67,7 @@ const R = {
   optionsInOrder: "`options` in the point's order",
   noteNeeded: "a needed note is not empty",
   leftToOverallNote: "a point left to the overall note needs an overall note that is not empty",
-  reserved: "a name reserved for a later 1.x revision is ignored like any unknown field",
+  reserved: "a name reserved for a later entry of the changelog is ignored like any unknown field",
   xPrefix: "a key starting x- is ignored like any unknown field",
   newerResponse: "a response to a brief of a newer spec version is never accepted",
   required: (field: string) => `\`${field}\` is required`,
@@ -428,7 +428,7 @@ invalid("content", "content-contract-instead-of-spec", R.required("spec"), chang
   c.contract = 1;
 }));
 
-// Reserved for a later 1.x revision: a writer of spec 1.0 never writes them, and a reader ignores them, whatever
+// Reserved for a later entry of the changelog: a writer of the first entry never writes them, and a reader ignores them, whatever
 // they hold, as long as the strict JSON rules pass.
 const RESERVED: [name: string, value: Json][] = [
   ["agentId", "agent_7Qm2"],
