@@ -209,7 +209,7 @@ The additional data is the header. A cancellation names a brief id and no record
 
 #### Opening any record
 
-**The size cap.** Every reader holds a brief, answer, outcome or cancellation record to its type's cap below, the server's limit on storing one, whether the record came from the server or from the reader's own cache. It reads no more of a record than the cap and one byte, and refuses a record over the cap for its size before anything else is read from it, its version byte included, and before anything of it is decrypted or parsed. An image record is held to the upload's cap. So the memory a reader needs for a record is bounded by its cap, a fixed multiple of it once the plaintext is parsed, whatever an unknown field or a newer spec version's `points` holds. (What the CLI's `wait` does with a reply over its cap is under [CLI](../cli/README.md).)
+**The size cap.** Every reader holds a brief, answer, outcome or cancellation record to its type's cap below, the server's limit on storing one, whether the record came from the server or from the reader's own cache. It reads no more of a record than the cap and one byte, and refuses a record over the cap for its size before anything else is read from it, its version byte included, and before anything of it is decrypted or parsed. An image record is held to the upload's cap. So the memory a reader needs for a record is bounded by its cap, a fixed multiple of it once the plaintext is parsed, whatever an unknown field or a newer spec version's `points` holds. (What the CLI's `wait` does with a reply over its cap is under [CLI](clients.md#an-agent-side-client).)
 
 | Record | Cap |
 |---|---|

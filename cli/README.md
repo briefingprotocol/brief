@@ -74,7 +74,8 @@ The CLI's own choices where a rule of the specification is kept by a writer or a
 ### The brief file
 
 - `select` ([Rules](../spec/format.md#rules)) is optional in a brief file and defaults to `"one"`, the single choice. Use it for "which of these" over like items that have no alternatives of their own; findings that each have their own fix and alternatives stay one point each.
-- `requiresNote` ([Answering a brief](../spec/protocol.md#answering-a-brief)) is optional in a brief file and defaults to `false`. `option: null` with a note is what "Something else" in the app sends; agents never send that option themselves.
+- `requiresNote` ([Answering a brief](../spec/protocol.md#answering-a-brief)) is optional in a brief file and defaults to `false`.
+- `option: null` with a note is what "Something else" in the app sends; agents never send that option themselves ([Answering a brief](../spec/protocol.md#answering-a-brief)).
 - A point's `title` and every option `label` are one line, and the labels on one point differ ([Rules](../spec/format.md#rules)): `wait` prints titles and labels one to a line, so either would make the answer it prints ambiguous. Labels that differ only by case are different labels; the CLI refuses them in a brief file all the same ([Writing and reading](../spec/format.md#writing-and-reading)).
 - In a brief file `tagColor` ([Rules](../spec/format.md#rules)) is optional and is one of `gray`, `red`, `orange`, `yellow`, `green`, `blue`, or `null`; the CLI rejects any other value, and writes an omitted one as `null`.
 - The CLI reads an image's type and dimensions from the file itself with its image library, whatever the file's name says, and refuses any other file and one of more pixels ([Rules](../spec/format.md#rules)). `width` and `height` are the dimensions the library reports, swapped when it reports an EXIF orientation of 5 to 8.

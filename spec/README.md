@@ -12,12 +12,14 @@ Briefs are end-to-end encrypted. What a brief, an answer, an outcome, a cancella
 
 | Part | What it is for | Depends on |
 |---|---|---|
-| [Wire format](wire.md) | The bytes: the algorithms, ids, keys, the credential, the name tags, the five records, how a reader opens one before it reads its plaintext, and the version numbers on the wire. | This README |
-| [Brief format](format.md) | What a brief, a response, an outcome and a cancellation hold, and the rules every writer and reader keeps of them. It carries the compatibility promise, and with the wire format it is the part to take for briefs that work with other implementations. | Wire format |
-| [Decision protocol](protocol.md) | What a response means and when a reader accepts it, answering once and cancelling, and what a client does with a brief of a newer spec version. | Brief format |
-| [Relay API](relay.md) | The HTTP API of a relay, the server that stores the records and passes them on without reading them: tokens, size caps, errors, brief metadata and devices. | Wire format |
+| [Wire format](wire.md) | The bytes: the algorithms, ids, keys, the credential, the name tags, the five records, how a reader opens one before it reads its plaintext, and the version numbers on the wire. | This README, Brief format (the plaintexts a reader checks) |
+| [Brief format](format.md) | What a brief, a response, an outcome and a cancellation hold, and the rules every writer and reader keeps of them. It carries the compatibility promise, and with the wire format it is the part to take for briefs that work with other implementations. | Wire format, Decision protocol |
+| [Decision protocol](protocol.md) | What a response means, answering once and cancelling, and what a client does with a brief of a newer spec version. | Brief format |
+| [Relay API](relay.md) | The HTTP API of a relay, the server that stores the records and passes them on without reading them: tokens, size caps, errors, brief metadata and devices. | Wire format, Pairing |
 | [Pairing](pairing.md) | Giving a computer its credential, and a new device the inbox's root, by QR code: the cryptography and the requests. Someone who takes only the format can provision credentials their own way. | Wire format, Relay API |
 | [Clients](clients.md) | What an agent-side client and an answering client (any app a person answers briefs in) must do to work with a relay and with each other. | All of the above |
+
+The parts refer to each other; the last column names what each needs to be read.
 
 The `brief` CLI's commands, what they print and their exit codes, which agents rely on, are in [its command contract](../cli/README.md), outside the spec.
 
