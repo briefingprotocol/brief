@@ -103,10 +103,6 @@ An answering client may use [`GET /poll`](relay.md#phone) before refreshing an i
 
 The app creates an inbox with `POST /inboxes` on its first launch on a device, and when the person starts a new one. A `403 not_admitted` means this server does not accept a new inbox from this app ([Phone](relay.md#phone)): the app says so in its own words, never in the server's `message` ([Errors](relay.md#errors)), and does not send the same request again expecting another answer. A device that holds an inbox is not affected, and one refused can still be linked into an inbox that exists, which creates none ([Linking](pairing.md#linking)).
 
-### A brief of a newer spec version
-
-- **An app older than a brief** (its number is lower than the `spec` inside the brief) does not draw the brief's points and never sends an answer for it. It shows the brief all the same, with its title and who sent it, and says the app must be updated to answer it; it can be set aside like any brief, and shown again from History once it no longer waits, but its points can't be gone into and it can't be answered. It never looks for the brief's answer or outcome, in its own cache or from the server, since no rule it knows reads them. An answer sent anyway is refused with `426 upgrade_required`, judged by the number the CLI declared.
-
 ### The credential on screen
 
 The app keeps neither the token nor the credential anywhere but the screen that shows the credential: pasting, for as long as that screen shows it, so Copy works throughout the wait for the computer, except while a Cancel is out or unconfirmed, when it is unavailable though the credential stays on screen; pairing by QR code, until the pairing screen closes ([The phone during pairing](pairing.md#the-phone-during-pairing)).
