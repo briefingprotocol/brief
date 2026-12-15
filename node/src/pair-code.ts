@@ -1,5 +1,5 @@
 // `brief pair` without --token: pairing a computer by QR code (spec/pairing.md, "Pairing a
-// computer by QR code", "Pairing requests", and `pair` in spec/clients.md, An agent-side client). The CLI draws a hash of its one-time public
+// computer by QR code", "Pairing requests", and `pair` in cli/README.md, An agent-side client). The CLI draws a hash of its one-time public
 // key and a code secret, the phone leaves the computer's credential sealed to it at the server, and
 // the CLI reads it, opens it, registers the environment with the token inside it and saves it.
 //

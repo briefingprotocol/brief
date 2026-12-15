@@ -9,7 +9,7 @@ import { sleep } from "./sleep.ts";
 export const POLL_MS = Number(typeof process === "undefined" ? undefined : process.env.BRIEFING_ROOM_POLL_INTERVAL_MS) || 3000;
 const SCALE = POLL_MS / 3000;
 
-// How often a wait may poll by how long the brief has waited (spec/clients.md, `post --wait` and
+// How often a wait may poll by how long the brief has waited (cli/README.md, `post --wait` and
 // `wait`): up to this age, at most once in this long, in seconds. Polling is most of a relay's requests.
 const SCHEDULE: readonly (readonly [number, number])[] = [[60, 5], [180, 10], [600, 15], [1800, 30], [Infinity, 60]];
 
@@ -39,7 +39,7 @@ export const STILL_WAITING = 2;
 export const CANCELLED = 3;
 
 // Opens the brief record first, then polls until the brief has a response or is cancelled
-// (spec/clients.md, An agent-side client, "The brief record first"): a brief of a newer spec version, or a status this
+// (cli/README.md, An agent-side client, "The brief record first"): a brief of a newer spec version, or a status this
 // CLI does not know, in the first metadata or any poll's, stops the wait before it fetches anything
 // else. `opened` runs once, the first time a poll has opened the brief record and found the brief
 // one this CLI can read: post --wait says it is waiting only then. Agents wait as long as it takes,

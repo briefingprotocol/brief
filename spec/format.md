@@ -69,7 +69,7 @@ Each of these is defined once, here, because JavaScript and Swift each have thei
 - **Length** is the number of Unicode scalar values: code points other than the surrogates (in JavaScript, `[...text].length`; in Swift, `text.unicodeScalars.count`). It is neither what a person sees as one character nor UTF-16 units, and nothing is normalised before counting. So a family emoji 👨‍👩‍👧‍👦 is seven (four people joined by three U+200D), 😀 is one, é written composed (U+00E9) is one, and é written decomposed (`e` and U+0301) is two.
 - **White space** is exactly these 26 scalars, and no others: U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+FEFF. It is neither JavaScript's `trim()` (which keeps U+0085) nor Swift's `.whitespacesAndNewlines` (which keeps U+FEFF and removes U+200B), and nothing outside the list is white space here, though some libraries strip it: U+200B (zero width space) and U+180E (Mongolian vowel separator) are not white space.
 - **Trimmed**: a value has no white space at either end: its first scalar and its last scalar are not white space. To trim is to remove white space from both ends until it has none. Every writer trims with this list each field this spec says is trimmed, and the app every note, and a reader refuses a field that must be trimmed and has white space at an end (but never a note).
-- **A note that says something** holds at least one scalar that is not white space. Only the app asks it, of a note an answer needs and of the overall note a point [left to it](#rules) needs, before it seals the answer; a reader asks only that such a note is not empty ([Response](#response)).
+- **A note that says something** holds at least one scalar that is not white space. Only the app asks it, of a note an answer needs and of the overall note a point [left to it](protocol.md#answering-a-brief) needs, before it seals the answer; a reader asks only that such a note is not empty ([Response](#response)).
 - **Line breaks** are exactly these 7 scalars: U+000A to U+000D, U+0085, U+2028 and U+2029. A one-line field holds none of them, anywhere. U+0009 and the other white space are not line breaks.
 - **Comparing**: two strings are the same only when they have the same scalars in the same order (equivalently, the same UTF-8 bytes), with no case mapping and no normalisation, everywhere a reader compares text: labels, ids and the keys of an object. So `Merge` and `merge`, `STRASSE` and `straße`, `ΟΣ` and `οσ`, and `Café` composed and decomposed are each two different strings. Swift's `==` on `String` takes canonically equivalent strings as equal, so it compares the scalars instead.
 
@@ -77,7 +77,7 @@ Each of these is defined once, here, because JavaScript and Swift each have thei
 
 What is encrypted inside a record. An image record holds the image file's bytes ([Checking an image](clients.md#checking-an-image) says what the app checks of them). Each of the others holds one JSON object: the content, the response, the outcome or the cancellation.
 
-A writer writes and a reader checks each of them by one set of rules, below: the strict JSON rules, then what the type holds. **A reader checks every one of these rules after decrypting, the CLI and the app alike**, and refuses a plaintext that breaks any of them as a record that did not open (step 6 of opening a brief record, step 8 of [opening any other](#opening-any-record)): nothing of it is shown or printed. Which rule it found broken first does not matter, since the verdict is the same. Writing and reading differ in four places only, named in [Writing and reading](#writing-and-reading). [`vectors/validation/cases.json`](../vectors/validation) holds plaintexts of each type as exact bytes with the verdict every reader gives, and its README says how a test uses them.
+A writer writes and a reader checks each of them by one set of rules, below: the strict JSON rules, then what the type holds. **A reader checks every one of these rules after decrypting, the CLI and the app alike**, and refuses a plaintext that breaks any of them as a record that did not open (step 6 of opening a brief record, step 8 of [opening any other](wire.md#opening-any-record)): nothing of it is shown or printed. Which rule it found broken first does not matter, since the verdict is the same. Writing and reading differ in four places only, named in [Writing and reading](#writing-and-reading). [`vectors/validation/cases.json`](../vectors/validation) holds plaintexts of each type as exact bytes with the verdict every reader gives, and its README says how a test uses them.
 
 ### Strict JSON
 
@@ -90,11 +90,11 @@ Every JSON plaintext (a content, a response, an outcome or a cancellation) of ev
 5. **Nesting.** The object that is the plaintext is at depth 1, and an array or object directly inside one at depth n is at depth n + 1. None is deeper than 32.
 6. **Numbers.** Every number anywhere in the plaintext, in a field this spec names or in one nobody knows, is a whole number written as digits only, `0` or a digit from `1` to `9` followed by any digits, so with no sign, no fraction and no exponent (`-1`, `-0`, `1.0`, `1e2` and `1E+2` are all refused, though they parse), and its value is at most 9,007,199,254,740,991 (2^53 − 1), the largest whole number both languages hold exactly. That limit has 16 digits, so a number of 17 or more digits is refused by its length alone, without its value being worked out. No spec version will hold any other kind of number in a plaintext: a value that needs one is a string. A rule below about a number's value applies to a number that has passed this one.
 
-A field nobody reads, however large, needs no limit of its own: the record's [size cap](#opening-any-record), checked before the plaintext is parsed, bounds its strings and its length, and rule 5 its depth.
+A field nobody reads, however large, needs no limit of its own: the record's [size cap](wire.md#opening-any-record), checked before the plaintext is parsed, bounds its strings and its length, and rule 5 its depth.
 
 ### Content
 
-The content of a brief record: the brief as the agent wrote it, checked and completed by the CLI. The fields are those of [The brief](#the-brief).
+The content of a brief record: the brief as the agent wrote it, checked and completed by the CLI. The fields are those of [The brief](../cli/README.md#the-brief).
 
 ```jsonc
 {
@@ -158,13 +158,13 @@ Each image is an object:
 
 ### Response
 
-The plaintext of an answer record: the object under [The brief](#the-brief). The app writes it.
+The plaintext of an answer record: the object under [The brief](../cli/README.md#the-brief). The app writes it.
 
 ```jsonc
 { "note": "", "points": [{ "id": "p1", "option": "o1", "note": "" }, { "id": "p2", "options": ["o1", "o3"], "note": "" }] }
 ```
 
-A response is read against the content of the brief it answers, which a reader that checks an answer always holds (the answer record names that brief record's hash, [The answer record](#the-answer-record)), and only when the reader speaks that content's `spec`. Against content of a spec version the reader speaks:
+A response is read against the content of the brief it answers, which a reader that checks an answer always holds (the answer record names that brief record's hash, [The answer record](wire.md#the-answer-record)), and only when the reader speaks that content's `spec`. Against content of a spec version the reader speaks:
 
 - `note`: a string of 0 to 2,000 scalars.
 - `points`: an array with exactly one answer for each of the brief's points, in the brief's order: as many items as the brief has points, the first for its first point, and so on.

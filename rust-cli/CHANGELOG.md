@@ -4,6 +4,10 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ## Unreleased
 
+### Changed
+
+- References to the specification's files follow its new layout (`spec/wire.md`, `spec/protocol.md`, and `cli/README.md` for the CLI's command contract), in comments and documentation only. Nothing the CLI does, prints or writes changes.
+
 ## 0.1.2 - 2026-12-15
 
 ### Added

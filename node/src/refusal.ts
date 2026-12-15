@@ -1,7 +1,7 @@
 // The sentences the CLI prints when the server refuses a request or can't be heard from: chosen by the HTTP status and an error code from the spec's fixed list, never
 // taken from the reply. An error reply's message, its Location, its reason phrase and any other text
 // in it can be the server's words to the agent that reads the CLI's output, so none of it is printed
-// or logged (spec/clients.md, An agent-side client). A status or code this file doesn't know gets a sentence that
+// or logged (cli/README.md, An agent-side client). A status or code this file doesn't know gets a sentence that
 // names the status, then says to try again and to tell the user.
 import { DEFAULT_API_URL, TOKEN_VARIABLE, type ApiAddress } from "./server.ts";
 

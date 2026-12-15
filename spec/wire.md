@@ -132,7 +132,7 @@ Written by the CLI. `n` is the length of the content.
 | 53 | 1,120 | `enc`, the X-Wing encapsulation |
 | 1,173 | 48 | The sealed brief key: HPKE's ciphertext for the 32-byte brief key, its 16-byte tag included |
 | 1,221 | 12 | Nonce |
-| 1,233 | n | Ciphertext of the [content](#plaintexts) under the content key |
+| 1,233 | n | Ciphertext of the [content](format.md#plaintexts) under the content key |
 | 1,233 + n | 16 | AES-GCM tag |
 | 1,249 + n | 32 | Sender tag |
 
@@ -147,7 +147,7 @@ Written by the CLI. `n` is the length of the content.
 3. The sender tag: the phone derives that key id's environment secret from the root, then the sender key, computes the tag and compares it in constant time.
 4. The brief key: HPKE open with the inbox's private key, the record's `enc` and the header as `info`.
 5. The content: derive the content key from the brief key just opened, and decrypt.
-6. The plaintext is what the content holds, by every rule of [Plaintexts](#plaintexts).
+6. The plaintext is what the content holds, by every rule of [Plaintexts](format.md#plaintexts).
 
 The phone uses the brief key it unsealed for the brief's other records too. It does not derive the brief key from the environment's secret instead, and does not compare the two: unsealing is the one way the phone opens a brief.
 
@@ -175,10 +175,10 @@ Written by the app. `n` is the length of the response.
 | 0 | 53 | Header, type `0x03` |
 | 53 | 32 | SHA-256 of the brief record this answers |
 | 85 | 12 | Nonce |
-| 97 | n | Ciphertext of the [response](#plaintexts) under the answer key |
+| 97 | n | Ciphertext of the [response](format.md#plaintexts) under the answer key |
 | 97 + n | 16 | AES-GCM tag |
 
-The additional data is bytes 0 to 84: the header and the hash. The hash is over every byte of the brief record as the server served it, sender tag included. The CLI computes the SHA-256 of the brief record it holds and compares it with bytes 53 to 84 itself, as well as decrypting: an answer that names any other record is refused, however validly it is sealed. The phone opens answer records too, to show the response it sent (after a reinstall, one it no longer holds), and checks the hash the same way, against the SHA-256 of the brief record it holds. Both then check the response against the brief's content ([Response](#response)): the CLI whenever it opens an answer, and the phone whenever it opens an answer record rather than showing a response it holds itself, such as one another device sent. A response that does not answer the brief by those rules is refused as a plaintext that is not what the type holds.
+The additional data is bytes 0 to 84: the header and the hash. The hash is over every byte of the brief record as the server served it, sender tag included. The CLI computes the SHA-256 of the brief record it holds and compares it with bytes 53 to 84 itself, as well as decrypting: an answer that names any other record is refused, however validly it is sealed. The phone opens answer records too, to show the response it sent (after a reinstall, one it no longer holds), and checks the hash the same way, against the SHA-256 of the brief record it holds. Both then check the response against the brief's content ([Response](format.md#response)): the CLI whenever it opens an answer, and the phone whenever it opens an answer record rather than showing a response it holds itself, such as one another device sent. A response that does not answer the brief by those rules is refused as a plaintext that is not what the type holds.
 
 #### The outcome record
 
@@ -189,7 +189,7 @@ Written by the CLI. `n` is the length of the outcome.
 | 0 | 53 | Header, type `0x04` |
 | 53 | 32 | SHA-256 of the answer record the CLI read |
 | 85 | 12 | Nonce |
-| 97 | n | Ciphertext of the [outcome](#plaintexts) under the outcome key |
+| 97 | n | Ciphertext of the [outcome](format.md#plaintexts) under the outcome key |
 | 97 + n | 16 | AES-GCM tag |
 
 The additional data is bytes 0 to 84. The hash is over every byte of the answer record. The app compares it with the SHA-256 of the answer record it holds, as the CLI does for an answer.
@@ -202,14 +202,14 @@ Written by the CLI. A cancelled brief always has one, with or without a reason. 
 |---|---|---|
 | 0 | 53 | Header, type `0x05` |
 | 53 | 12 | Nonce |
-| 65 | n | Ciphertext of the [cancellation](#plaintexts) under the cancellation key |
+| 65 | n | Ciphertext of the [cancellation](format.md#plaintexts) under the cancellation key |
 | 65 + n | 16 | AES-GCM tag |
 
 The additional data is the header. A cancellation names a brief id and no record hash on purpose: it withdraws the brief of that id, whichever record the server holds for it, and the server refuses a second brief record under an id.
 
 #### Opening any record
 
-**The size cap.** Every reader holds a brief, answer, outcome or cancellation record to its type's cap below, the server's limit on storing one, whether the record came from the server or from the reader's own cache. It reads no more of a record than the cap and one byte, and refuses a record over the cap for its size before anything else is read from it, its version byte included, and before anything of it is decrypted or parsed. An image record is held to the upload's cap. So the memory a reader needs for a record is bounded by its cap, a fixed multiple of it once the plaintext is parsed, whatever an unknown field or a newer spec version's `points` holds. (What the CLI's `wait` does with a reply over its cap is under [CLI](clients.md#an-agent-side-client).)
+**The size cap.** Every reader holds a brief, answer, outcome or cancellation record to its type's cap below, the server's limit on storing one, whether the record came from the server or from the reader's own cache. It reads no more of a record than the cap and one byte, and refuses a record over the cap for its size before anything else is read from it, its version byte included, and before anything of it is decrypted or parsed. An image record is held to the upload's cap. So the memory a reader needs for a record is bounded by its cap, a fixed multiple of it once the plaintext is parsed, whatever an unknown field or a newer spec version's `points` holds. (What the CLI's `wait` does with a reply over its cap is under [CLI](../cli/README.md).)
 
 | Record | Cap |
 |---|---|
@@ -228,7 +228,7 @@ For the four records other than the brief record, a reader then checks in this o
 5. It is long enough: 81 bytes, or 113 for an answer or an outcome.
 6. The hash. For an answer or an outcome, the hash it names (bytes 53 to 84) is the SHA-256 of the record the reader holds. For an image, the SHA-256 of the whole record is the `sha256` the brief's content lists for it, compared as text with the 64-character lowercase hex of the SHA-256: any other form, uppercase hex included, does not match. A cancellation has no hash.
 7. The AES-GCM tag verifies.
-8. The plaintext is what the type holds: for an answer, an outcome or a cancellation, by every rule of [Plaintexts](#plaintexts); for an image, by the app's checks under [Checking an image](clients.md#checking-an-image), where one that fails leaves only that image unreadable.
+8. The plaintext is what the type holds: for an answer, an outcome or a cancellation, by every rule of [Plaintexts](format.md#plaintexts); for an image, by the app's checks under [Checking an image](clients.md#checking-an-image), where one that fails leaves only that image unreadable.
 
 The key id and brief id a reader checks against, and derives keys from, are the ones it asked for: the brief id in the request it made, and the key id in its own credential (the CLI) or in the brief's metadata (the phone). They are never read out of the record. A record that is refused is not shown as if it had been read.
 

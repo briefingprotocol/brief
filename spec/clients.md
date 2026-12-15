@@ -4,7 +4,7 @@ Part of [spec 1.0](README.md). What the two kinds of client must do to work with
 
 ## The environment's name
 
-On the phone, `environment` is the server's name for the brief's environment (metadata) only when its name tag verifies ([The name tag](format.md#the-name-tag)); otherwise the app shows "Unverified environment". The CLI holds no key that can check a tag, so it never prints the server's name.
+On the phone, `environment` is the server's name for the brief's environment (metadata) only when its name tag verifies ([The name tag](wire.md#the-name-tag)); otherwise the app shows "Unverified environment". The CLI holds no key that can check a tag, so it never prints the server's name.
 
 ## Records a client can't open or fetch
 
@@ -29,7 +29,7 @@ An answering client may use [`GET /poll`](relay.md#phone) before refreshing an i
 
 ### Names from the server
 
-Whenever the app shows an environment's name the server gave, it checks its tag as [The name tag](format.md#the-name-tag) says. When the tag does not verify the app shows "Unverified environment" and never the server's text.
+Whenever the app shows an environment's name the server gave, it checks its tag as [The name tag](wire.md#the-name-tag) says. When the tag does not verify the app shows "Unverified environment" and never the server's text.
 
 An app shows the server's name for a device only when there is a tag, it verifies (computed again from the name and compared with the server's 43 characters as text and in constant time, never decoded, as an environment's is), and the name, untrimmed, keeps those rules; otherwise it shows "Unnamed device" and never the server's text.
 

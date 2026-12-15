@@ -1,6 +1,6 @@
 # Native brief CLI
 
-The Rust implementation of the [Briefing Protocol client spec](../spec/clients.md) builds a native `brief` executable for Linux and macOS. It uses the same configuration and relay as the [Node CLI](../node/README.md). The executable runs without Node.js or Swift.
+The Rust implementation of the [`brief` CLI's command contract](../cli/README.md) builds a native `brief` executable for Linux and macOS. It uses the same configuration and relay as the [Node CLI](../node/README.md). The executable runs without Node.js or Swift.
 
 ## Build and run
 
