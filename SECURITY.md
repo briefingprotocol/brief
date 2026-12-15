@@ -4,7 +4,7 @@
 
 Report vulnerabilities privately through GitHub: open this repository's **Security** tab and choose **Report a vulnerability**. Please don't open a public issue, discussion or pull request for one.
 
-That covers the `brief` CLI, the Rust core it seals and opens records with, the skill, and the test vectors in this repository, and anything in the protocol itself: key derivation, the credential, sealing and opening records, and pairing. A problem you find in the Briefing Room app or its hosted service can be reported the same way.
+That covers the `brief` CLI, the Rust core it encrypts and decrypts records with, the skill, and the test vectors in this repository, and anything in the protocol itself: key derivation, the credential, encrypting and decrypting records, and pairing. A problem you find in the Briefing Room app or its hosted service can be reported the same way.
 
 It helps to include:
 
@@ -32,7 +32,7 @@ The protocol's [trust model](spec/README.md#trust-model) says what it defends. I
 - metadata the relay reports wrongly: timestamps, counts, lists, devices, which environment a token belongs to;
 - anything that needs a stolen credential, a device's root or control of the computer the CLI runs on, beyond what the spec already says such a holder can do;
 - a hostile checkout given to `brief install --repo`, such as one with committed links that lead outside it: the command trusts the repository it runs in, as running any of that repository's code does;
-- the limits the spec states, such as pairing with no check code, and those its key design implies, such as an answer being authenticated by a key the environment that posted the brief also holds.
+- the limits the spec states: pairing a computer with no check code, where a dishonest relay helped by someone who saw the code can put the computer in that person's inbox, and a record being written by any holder of its keys, such as an answer by the environment that posted the brief.
 
 ## Supported versions
 
