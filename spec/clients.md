@@ -51,7 +51,7 @@ The app creates an inbox with `POST /inboxes` on its first launch on a device, a
 
 ### The credential on screen
 
-The app keeps neither the token nor the credential anywhere but the screen that shows the credential: pasting, for as long as that screen shows it; pairing by QR code, until the pairing screen closes ([The phone during pairing](pairing.md#the-phone-during-pairing)).
+The app keeps neither the token nor the credential anywhere but the screen that shows the credential: pasting, for as long as that screen shows it, so Copy works throughout the wait for the computer, except while a Cancel is out or unconfirmed, when it is unavailable though the credential stays on screen; pairing by QR code, until the pairing screen closes ([The phone during pairing](pairing.md#the-phone-during-pairing)).
 
 ### Names from the server
 
