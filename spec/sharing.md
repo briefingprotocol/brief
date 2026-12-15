@@ -1,6 +1,6 @@
 # Sharing
 
-Part of [the Briefing Protocol spec](README.md). How a person shares a waiting brief with someone else and gets a signed reply: how two inboxes become contacts, the records a share writes, how each is opened, and the requests of the relay that carry them. It is built on [Wire format](wire.md), [Brief format](format.md) and [Relay API](relay.md), and changes none of their records, keys, requests or checks. It is part of the changelog's first entry, [2026-12-15](changelog.md#2026-12-15), as its optional part: a relay may serve it or not, and an answering client may offer it or not ([The gate](#relay-checks-and-reach)).
+Part of [the Briefing Protocol spec](README.md). How a person shares a waiting brief with someone else and gets a signed reply: how two inboxes become contacts, the records a share writes, how each is opened, and the requests of the relay that carry them. It is built on [Wire format](wire.md), [Brief format](format.md) and [Relay API](relay.md), and changes none of their records, keys, requests or checks. It is part of the changelog's first entry, [2026-12-15](changelog.md#2026-12-15): every relay serves it, and an answering client may offer it or not ([Sharing](clients.md#sharing)).
 
 The **owner** is the inbox the environment posted the brief to. A **share** gives one other inbox, a **person asked**, the keys to read that brief and its images, with the owner's question. A **signoff** is one signer's reply to that content, and the owner signs one too once it has answered. A **card slip** carries the card of a share's recipient, so that everyone on the brief can show their name. A **passed-on** record carries the outcome or cancellation the owner read. Two inboxes can share only once they are **contacts**, which an **invite** makes them.
 
@@ -585,7 +585,7 @@ Requests of the [Relay API](relay.md), under its base path, with its errors, ver
 
 **Reach and `409 no_keys`.** A brief, invite, address or record the caller can't reach, or that does not exist, is `404 not_found`. The poll's four markers for sharing are in [Phone](relay.md#phone). Each write that names the caller's address, signer or inbox (a profile, an invite, an acceptance, a share, a signoff or a passed-on record) is `409 no_keys` until the caller's inbox has published its pair.
 
-**The gate.** Sharing is optional for a relay, and its date says nothing of it: a relay states `2026-12-15` whether or not it serves sharing ([The version header](relay.md#the-version-header)). Every response to a request of this section, errors included, carries `Briefing-Room-Extensions: sharing`, and `GET /sharing` is the one request an answering client makes to learn that a relay serves sharing ([Sharing](clients.md#sharing)). A relay that does not serve sharing answers every path of this section as a path the API does not define, `404 not_found`, without that header.
+**Every relay serves these requests**, as a relay requirement of [2026-12-15](changelog.md#2026-12-15): a relay that states that date or a later one serves them all ([The version header](relay.md#the-version-header)), and an answering client that offers sharing makes them only of such a relay ([Sharing](clients.md#sharing)).
 
 | Request | Result |
 |---|---|
@@ -603,7 +603,7 @@ Requests of the [Relay API](relay.md), under its base path, with its errors, ver
 | `GET /invites/:id/signed` | `200` with the signed invite, to any device, until it expires, unless withdrawn; `404 not_found` otherwise. |
 | `GET /invites/:id/pending` | `200` with the pending invite, to the inviter's devices, while it is live and unexpired. `409 invite_withdrawn` or `409 invite_used` once it is no longer live, `404 not_found` past its expiry or for another inbox. |
 | `PUT /invites/:id/acceptance` | Body: the acceptance, exactly 8,517 bytes. `201`, or `200` for the same bytes again from the same inbox until the invite expires, unless withdrawn; no body. See below. |
-| `GET /invites/:id/acceptance` | `200` with the acceptance as stored, to the inviter's devices until the invite expires, with the header `Briefing-Room-Accepted-By` holding the accepting inbox's address as the relay recorded it; `404 not_found` when there is none. |
+| `GET /invites/:id/acceptance` | `200` with the acceptance as stored, to the inviter's devices until the invite expires, with the header `Briefing-Protocol-Accepted-By` holding the accepting inbox's address as the relay recorded it; `404 not_found` when there is none. |
 | `PUT /invites/:id/admission` | Body: a one-byte condition on the book, a 32-byte field, then the active entry for the invitee, 130 to 4,129 bytes. `200`, no body. See below. |
 | `PUT /briefs/:id/shares/:address` | Body: the share, then its 177-byte card slip, 8,870 to 32,945 bytes. `201`, or `200` for the same two records again, which adds no one, whatever has changed since; no body. See below. |
 | `GET /briefs/:id/shares` | `200 { "shares": [{ "address", "share", "slip", "sharedAt" }] }`, in the order stored, to anyone on the brief; `404 not_found` to anyone else. |
