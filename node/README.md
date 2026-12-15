@@ -15,7 +15,7 @@ npm install -g @briefingprotocol/brief
 brief --help
 ```
 
-To update it, `npm update -g @briefingprotocol/brief`. A brief from a newer version of the format, or a server that speaks a newer spec version, makes `brief` say it is out of date and leave the update to you: it never runs an installer itself.
+To update it, `npm install -g @briefingprotocol/brief` again. A brief from a newer version of the format, or a server that speaks a newer spec version, makes `brief` say it is out of date and leave the update to you: it never runs an installer itself.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
