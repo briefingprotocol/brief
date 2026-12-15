@@ -17,6 +17,10 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 - A session record with a field the native CLI can't read, such as a negative process id, `null` or a whole number written `5.0`, is read as empty, as the native CLI reads it.
 - The session records, and the update check's files, are written as the config file is: to a new file with a random name, created only where nothing is and never readable by anyone else, then renamed over the old one; and with only the fields they hold, so a file linked in their place is never copied into them. They are read only when a regular file of at most 4 KiB is at their name, so a FIFO put there no longer stalls a command.
 
+### Fixed
+
+- Output sent to a pipe whose reader has already gone is now dropped in every command, and the command exits as it would have, as the native CLI does. `brief pair --token`, after saving the credential and sending the welcome brief, and `brief post --wait`, after the answer came, used to exit 1 with a `write EPIPE` stack trace.
+
 ## 0.1.1 - 2026-12-04
 
 No change to the CLI. The first release published from the repository's GitHub workflow, with npm provenance.
