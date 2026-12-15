@@ -2,20 +2,19 @@ use crate::{
     config::{self, DEFAULT_ORIGIN, Source},
     crypto::{Credential, RecordType},
     error::{Error, Result},
+    plaintext::NEWEST_ENTRY,
     refusal::{self, About},
 };
 use reqwest::{Method, Response, header};
 use serde_json::{Value, json};
-use std::{
-    sync::atomic::{AtomicBool, Ordering},
-    time::Duration,
-};
+use std::time::Duration;
 use tokio::runtime::{Builder, Runtime};
 use url::Url;
 
 pub const REQUEST_LIMIT: Duration = Duration::from_secs(60);
 const JSON_CAP: usize = 1024 * 1024;
 const SPEC_HEADER: &str = "briefing-protocol-spec";
+const VERSION_HEADER: &str = "briefing-protocol-version";
 const BRIEF_SPEC_HEADER: &str = "briefing-protocol-brief-spec";
 const OCTET_STREAM: &str = "application/octet-stream";
 const ERROR_CODES: &[&str] = &[
@@ -45,7 +44,6 @@ const ERROR_CODES: &[&str] = &[
     "own_device",
     "push_token_taken",
 ];
-static WARNED_SPEC: AtomicBool = AtomicBool::new(false);
 
 pub enum Body {
     Json(Value),
@@ -167,7 +165,7 @@ impl Client {
         body: Option<Body>,
         timeout: Duration,
     ) -> Result<Reply> {
-        self.request_interruptible(method, path, body, timeout, false, || false)
+        self.request_interruptible(method, path, body, timeout, || false)
     }
 
     pub fn request_interruptible(
@@ -176,14 +174,12 @@ impl Client {
         path: &str,
         body: Option<Body>,
         timeout: Duration,
-        quiet: bool,
         should_abort: impl FnMut() -> bool,
     ) -> Result<Reply> {
         self.interruptible(
             self.send(
                 self.request_builder(method, path, body, timeout),
                 Read::Json,
-                quiet,
             ),
             should_abort,
         )
@@ -275,8 +271,7 @@ impl Client {
         };
         let path = format!("/briefs/{id}/{name}");
         let request = self.request_builder(Method::GET, &path, None, timeout);
-        let reply =
-            self.interruptible(self.send(request, Read::Record(kind), false), should_abort)?;
+        let reply = self.interruptible(self.send(request, Read::Record(kind)), should_abort)?;
         if !(200..300).contains(&reply.status) {
             return Err(reply.error_about(About {
                 id: named.then_some(id),
@@ -300,7 +295,6 @@ impl Client {
             "/uploads",
             Some(Body::Json(json!({"size": size, "briefId": id}))),
             REQUEST_LIMIT.min(remaining(allowance())?),
-            false,
             abort,
         )?;
         let reservation = self.checked_json(reservation, &[201], About::default())?;
@@ -313,7 +307,6 @@ impl Client {
             &format!("/uploads/{upload}"),
             Some(Body::Record(record)),
             remaining(allowance())?,
-            false,
             abort,
         )?;
         // A 200 is a stored upload: the relay is trusted to store what it accepted (spec/README.md,
@@ -343,6 +336,7 @@ impl Client {
         let mut request = self
             .http
             .request(method, url)
+            .header(VERSION_HEADER, NEWEST_ENTRY)
             .header(SPEC_HEADER, "1")
             .timeout(timeout);
         if let Some(credential) = &self.credential {
@@ -361,20 +355,12 @@ impl Client {
         }
     }
 
-    async fn send(
-        &self,
-        request: reqwest::RequestBuilder,
-        read: Read,
-        quiet: bool,
-    ) -> Result<Reply> {
+    async fn send(&self, request: reqwest::RequestBuilder, read: Read) -> Result<Reply> {
         let mut res = request
             .send()
             .await
             .map_err(|error| refusal::network(self.site, error.is_timeout()))?;
         let status = res.status();
-        if !quiet {
-            warn_spec(&res);
-        }
         let retry_after = (status.as_u16() == 429)
             .then(|| retry_after(res.headers()))
             .flatten();
@@ -503,23 +489,6 @@ fn retry_after(headers: &header::HeaderMap) -> Option<Duration> {
         };
         Duration::from_secs(seconds)
     })
-}
-
-fn warn_spec(res: &Response) {
-    let Some(version) = res
-        .headers()
-        .get(SPEC_HEADER)
-        .and_then(|header| header.to_str().ok())
-        .filter(|text| text.len() <= 9 && digits(text))
-        .and_then(|text| text.parse::<u32>().ok())
-    else {
-        return;
-    };
-    if version > 1 && !WARNED_SPEC.swap(true, Ordering::Relaxed) {
-        eprintln!(
-            "brief: This CLI may be out of date: the server speaks spec {version}, and this CLI speaks 1. Once this command is done, stop and tell the user, who decides whether to update the brief CLI."
-        );
-    }
 }
 
 #[cfg(test)]

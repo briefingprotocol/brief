@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { parseCredential, sealBrief } from "../../node/src/crypto.ts";
 import { Phone } from "../../node/test/phone.ts";
 import { StubServer } from "../../node/test/stub-server.ts";
 
@@ -427,5 +428,101 @@ test("Rust wait keeps the pace of its own time on a createdAt in the future, or 
     assert.deepEqual(JSON.parse(unreadable.result.stdout).response, response);
     assert.match(unreadable.result.stderr, /Still waiting for br_\w+; retrying\.\n$/);
     assertPace(unreadable.times.slice(0, 5), 0);
+  });
+});
+
+// A brief whose date this CLI does not support (spec/protocol.md, The brief's date) is one it is too
+// old to read: show, wait and done stop once its record has opened, fetching nothing else, so it is
+// never picked up; list shows its row; cancel withdraws it as any other.
+test("Rust stops at a brief whose date it does not support, and never fetches its answer", async () => {
+  await withRelay(async ({ brief, phone, relay }) => {
+    const credential = await phone.addEnvironment("interop-dates");
+    const variables = { BRIEFING_TOKEN: credential, BRIEFING_API_URL: relay.url };
+    const outputs = [];
+    const run = async (args, options = {}) => {
+      const result = await brief(rust, args, { ...options, variables });
+      outputs.push(result.stdout + result.stderr);
+      return result;
+    };
+    const tooOld = (id) =>
+      `brief: Brief ${id} is from a newer version of Briefing Room than this CLI, which is too old to read it, so nothing from it is shown: ` +
+      "stop and tell the user, who decides whether to update the brief CLI.\n";
+    // As a later CLI with this credential would seal it: valid by spec version 1, dated after this CLI.
+    const dated = async (protocol, title = "SECRET-LATER-TITLE") => {
+      const id = success(await run(["post", "-"], { stdin: JSON.stringify(input) }), "Rust post").trim();
+      relay.briefs.get(id).record = await sealBrief(parseCredential(credential), id, {
+        spec: 1, protocol, title, body: "Read by rules this CLI does not know.", repo: "gallery-web", branch: null, agent: null,
+        points: [{
+          id: "p1", title: "Ship it?", tag: null, tagColor: null, body: "", images: [], select: "one",
+          options: [{ id: "o1", label: "Ship it", description: "", recommended: true, requiresNote: false, details: "" }],
+        }],
+      });
+      return id;
+    };
+    // The brief in `status`, with the record the status says it has, which the CLI must never fetch.
+    const setStatus = (id, status) => {
+      const stored = relay.briefs.get(id);
+      stored.status = status;
+      if (status === "answered" || status === "done") stored.answeredAt = stored.createdAt, stored.answer = Buffer.from("an answer record");
+      if (status === "done") stored.pickedUpAt = stored.doneAt = stored.createdAt;
+      if (status === "cancelled") stored.cancelledAt = stored.createdAt, stored.cancellation = Buffer.from("a cancellation record");
+    };
+    // What a command asked the relay about the brief, in order.
+    const requested = async (id, args) => {
+      const from = relay.requests.length;
+      const result = await run(args);
+      const prefix = `/api/v1/briefs/${id}`;
+      const asked = relay.requests.slice(from).filter((r) => r.path.startsWith(prefix)).map((r) => `${r.method} ${r.path.slice(prefix.length) || "/"}`);
+      return { result, asked };
+    };
+
+    for (const protocol of ["2999-01-01", "9999-12-31", "2026-02-30", "", 20261215, null, ["2026-12-15"]]) {
+      for (const status of ["waiting", "answered", "done", "cancelled"]) {
+        const id = await dated(protocol);
+        setStatus(id, status);
+        for (const args of [["show", id], ["show", id, "--json"], ["wait", id], ["wait", id, "--json"], ["done", id, "Did it."]]) {
+          const { result, asked } = await requested(id, args);
+          const label = `${JSON.stringify(protocol)}, ${status}: ${args.join(" ")}`;
+          assert.deepEqual([result.code, result.stdout, result.stderr], [1, "", tooOld(id)], label);
+          assert.deepEqual(asked, ["GET /", "GET /record"], label);
+        }
+        // Never picked up, so the brief is as it was.
+        assert.equal(relay.briefs.get(id).status, status);
+        assert.equal(relay.briefs.get(id).outcome, undefined);
+        relay.briefs.delete(id);
+      }
+    }
+
+    // list reads such a brief's row and fetches no answer; under --json its decisions are left out.
+    const id = await dated("2999-01-01", "From a later protocol");
+    setStatus(id, "answered");
+    const { result: listed, asked } = await requested(id, ["list"]);
+    assert.match(success(listed, "Rust list"), new RegExp(`^${id}\\s+answered\\s+\\d+s ago\\s+gallery-web\\s+From a later protocol \\(this CLI is too old to read the rest\\)\n$`));
+    assert.equal(listed.stderr, "");
+    assert.deepEqual(asked, ["GET /record"]);
+    const [row] = JSON.parse(success(await run(["list", "--json"]), "Rust list --json"));
+    assert.deepEqual(
+      [row.id, row.status, row.spec, row.title, row.body, row.repo, row.branch, row.points, row.answeredAt],
+      [id, "answered", 1, "From a later protocol", "", "gallery-web", null, [], relay.briefs.get(id).createdAt],
+    );
+    assert.equal("protocol" in row, false);
+    assert.equal(relay.briefs.get(id).status, "answered");
+    // Its metadata is checked as ever: a timestamp that is no time is a reply that is not what it
+    // should be, not a newer spec version's field to leave out.
+    relay.lie("GET", /^\/briefs$/, (reply) => ({ briefs: reply.briefs.map((meta) => ({ ...meta, pickedUpAt: "not a time" })) }));
+    const unreadable = await run(["list", "--json"]);
+    relay.lies.length = 0;
+    assert.equal(unreadable.code, 1, unreadable.stderr);
+    assert.equal(unreadable.stdout, "");
+    relay.briefs.delete(id);
+
+    // cancel neither fetches nor opens the brief record.
+    const waiting = await dated("2999-01-01");
+    const { result: cancelled, asked: cancelAsked } = await requested(waiting, ["cancel", waiting, "Not needed."]);
+    success(cancelled, "Rust cancel of a brief of a later date");
+    assert.deepEqual(cancelAsked, ["POST /cancellation"]);
+    assert.equal(relay.briefs.get(waiting).status, "cancelled");
+
+    assert.doesNotMatch(outputs.join(""), /SECRET-LATER-TITLE/);
   });
 });

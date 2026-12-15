@@ -1080,3 +1080,116 @@ fn a_session_record_is_read_only_when_each_field_holds_its_own_kind_of_value() {
         assert_eq!(load(&path)["wokeAt"], expected, "{record}");
     }
 }
+
+// A relay that states a later date and spec version than this CLI's: it lists no briefs and
+// answers every other request 503. It keeps the head of each request, lowercased.
+fn later_relay() -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut request = Vec::new();
+            let mut chunk = [0; 4096];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => request.extend_from_slice(&chunk[..read]),
+                }
+            }
+            let head = String::from_utf8_lossy(&request).to_lowercase();
+            let head = head.split("\r\n\r\n").next().unwrap_or_default().to_owned();
+            let (status, body) = if head.starts_with("get /api/v1/briefs?newest=20 ") {
+                ("200 OK", r#"{"briefs":[]}"#)
+            } else {
+                (
+                    "503 Unavailable",
+                    r#"{"error":{"code":"unavailable","message":"Later."}}"#,
+                )
+            };
+            seen.lock().unwrap().push(head);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\nbriefing-protocol-version: 2099-01-01\r\nbriefing-protocol-spec: 2\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (url, requests)
+}
+
+#[test]
+fn every_request_states_the_cli_s_date_and_a_later_relay_s_is_never_mentioned() {
+    let dates: Value = serde_json::from_str(
+        &fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/vectors/validation/dates.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let newest = dates["entries"].as_array().unwrap().last().unwrap();
+    let date_header = format!(
+        "\r\nbriefing-protocol-version: {}\r\n",
+        newest.as_str().unwrap()
+    );
+    let scratch = Scratch::new();
+    let (url, requests) = later_relay();
+
+    let credential = test_credential();
+    let listed = scratch
+        .command(&["list"])
+        .env("BRIEFING_TOKEN", credential.as_str().unwrap())
+        .env("BRIEFING_API_URL", &url)
+        .output()
+        .unwrap();
+    assert!(listed.status.success());
+    assert_eq!(
+        String::from_utf8(listed.stdout).unwrap(),
+        "No briefs yet.\n"
+    );
+    assert_eq!(String::from_utf8(listed.stderr).unwrap(), "");
+
+    // Pairing's requests too, by code (no token) and by a pasted credential.
+    for (args, input) in [
+        (
+            &["pair", "--name", "test", "--print-link"][..],
+            String::new(),
+        ),
+        (
+            &["pair", "--token"][..],
+            format!("{}\n", credential.as_str().unwrap()),
+        ),
+    ] {
+        let paired = output_within(
+            scratch.command(args).env("BRIEFING_API_URL", &url),
+            &input,
+            Duration::from_secs(30),
+        );
+        let said = String::from_utf8(paired.stderr).unwrap();
+        assert!(
+            !said.contains("2099") && !said.contains("out of date"),
+            "{said}"
+        );
+    }
+
+    let requests = requests.lock().unwrap();
+    let paths = requests
+        .iter()
+        .map(|head| head.split(' ').take(2).collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>();
+    assert_eq!(paths[0], "get /api/v1/briefs?newest=20");
+    assert!(
+        paths[1].starts_with("put /api/v1/one-time-keys/"),
+        "{paths:?}"
+    );
+    // The welcome brief, which `pair --token` posts once it has saved the credential.
+    assert!(paths[3].starts_with("put /api/v1/briefs/br_"), "{paths:?}");
+    // The welcome brief's demo image is a public file, not a request of the relay API.
+    for head in requests.iter().filter(|head| head.contains(" /api/v1/")) {
+        assert!(head.contains(&date_header), "{head}");
+        assert!(head.contains("\r\nbriefing-protocol-spec: 1\r\n"), "{head}");
+    }
+}
