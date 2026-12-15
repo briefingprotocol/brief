@@ -150,8 +150,10 @@ Do not add a "Something else" option: the app adds one.`,
 
   wait: `Usage: brief wait <id> [--json] [--timeout <seconds>]
 
-Blocks until the user answers brief <id>, polling every 3 seconds, then prints
-each decision and note and exits 0. There is no default timeout.
+Blocks until the user answers brief <id>, then prints each decision and note
+and exits 0. There is no default timeout. It polls every 5 seconds at first and
+less often the longer the brief has waited, once a minute after half an hour,
+so an answer can take up to a minute to arrive.
 
   --json                Print the answered brief object instead of text.
   --timeout <seconds>   Give up after this long and exit 2 (still waiting).

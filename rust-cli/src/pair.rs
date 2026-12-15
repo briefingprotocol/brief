@@ -519,7 +519,7 @@ fn pair_by_code(
     }
 }
 
-fn poll_interval() -> Duration {
+pub(crate) fn poll_interval() -> Duration {
     let configured = std::env::var("BRIEFING_ROOM_POLL_INTERVAL_MS")
         .ok()
         .and_then(|v| v.parse::<u64>().ok())

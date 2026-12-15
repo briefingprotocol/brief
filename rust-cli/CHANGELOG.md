@@ -10,6 +10,7 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ### Changed
 
+- A wait on a brief's answer (`brief wait`, `brief post --wait`, and `brief pair`'s wait for the welcome brief) polls less often the longer the brief has waited: every 5 seconds for its first minute, then every 10, 15 and 30 seconds, and once a minute after half an hour, timed from when the brief was posted, so running `brief wait` again does not start over at the fast pace. Once a brief has waited half an hour, its answer can take up to a minute to reach the agent, where it took at most 3 seconds; in return a wait makes far fewer requests to the relay, of which polling is most.
 - The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
 - The refusal for a brief whose images would go over the inbox's image upload allowance (`413 quota_exceeded`) no longer names a 30-day window: the server sets the allowance and its window.
 - Updated the locked `serde_json` from 1.0.154 to 1.0.157, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
