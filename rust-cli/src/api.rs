@@ -445,7 +445,10 @@ fn remaining(span: Duration) -> Result<Duration> {
     Ok(span.min(Duration::from_secs(300)))
 }
 
-async fn read_capped(res: &mut Response, cap: usize) -> reqwest::Result<Option<Vec<u8>>> {
+pub(crate) async fn read_capped(
+    res: &mut Response,
+    cap: usize,
+) -> reqwest::Result<Option<Vec<u8>>> {
     if res
         .content_length()
         .is_some_and(|length| length > cap as u64)

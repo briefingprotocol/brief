@@ -220,7 +220,8 @@ repository.
             r#####"Usage: brief when
 
 Run it once per session, before your first brief (again after your context is
-compacted is fine). It makes one request, sends nothing, and prints:
+compacted is fine). It makes one request of the server, sends it nothing, and
+prints:
 
   - whether Briefing Room can be used here: it is set up (BRIEFING_TOKEN is set,
     or this computer is paired) and the server answered;
@@ -236,7 +237,15 @@ root), or the server can't be reached or refuses this environment: then carry
 on without it for the session. A delay it doesn't take is the default of 3
 minutes, and it adds a line asking you to tell the user. So does a copy of the
 skill, for the user or in this repository (not with BRIEFING_TOKEN set, where
-the repository's are its committed files), that differs from this CLI's."#####
+the repository's are its committed files), that differs from this CLI's, and a
+newer version of brief, which a check of crates.io in the background looks for,
+and which it reports at most once a day, or once an interval that
+BRIEFING_UPDATE_CHECK or the config file's "updateCheck" sets (whole seconds,
+or a number with s, m, h or d, from 1 hour up to 365 days; one it doesn't take
+is a day, and it adds a line asking you to tell the user; never with
+BRIEFING_TOKEN set): don't update it yourself, but tell the user, who can
+update it with cargo install --locked briefingprotocol-cli, or however they
+installed it."#####
         }
         "hook" => {
             r#####"Usage: brief hook stop [--limit <seconds>]
@@ -333,7 +342,8 @@ Typical use:
   brief done br_8f3k2m9xq4tz5w7n1c6v "Merged #325, then #328 on a quiet deploy."
 
 Run "brief <command> --help" for details. "brief post --help" has the brief format.
-"brief --version" prints this CLI's version and the commit it was built from, such as "0.1.0 (1f3c9a2)".
+"brief --version" prints this CLI's version and the commit it was built from, such as "0.1.0 (1f3c9a2)",
+and says on stderr when a newer version is out.
 
 Exit codes: 0 success, 1 error (the message says why; for brief when, Briefing
 Room can't be used here), 2 still waiting after --timeout, 3 the brief was
@@ -347,6 +357,8 @@ or the app's own credential as an argument to any command. The same file's
 "delay" (as BRIEFING_DELAY takes it) is how long the user has to reply in the
 session before a brief goes; "brief install" sets it when it has none: 5m when
 a person runs it at a terminal, 3m otherwise. Edit it to change the delay.
+"updateCheck" (as BRIEFING_UPDATE_CHECK takes it) is how often brief checks for
+a newer version of itself and says so; nothing sets it.
 Log: ~/.local/state/briefingroom/brief.log ($XDG_STATE_HOME/briefingroom when set):
 what the hooks decided and what each command did, to find out why a brief did
 not reach their device. It never holds the credential or what the agent or
@@ -361,7 +373,14 @@ Environment variables:
   BRIEFING_DELAY      How long the user has to reply in the session before a
                       brief goes: whole seconds (90), 90s or 5m, up to 60
                       minutes; 0 sends briefs at once. Over the config
-                      file's "delay"; without either, 3 minutes."#####
+                      file's "delay"; without either, 3 minutes.
+  BRIEFING_UPDATE_CHECK
+                      How often to check for a newer version of brief, which
+                      brief when then reports at most as often and brief
+                      --version every time: whole seconds (3600), or a
+                      number with s, m, h or d (90m, 12h, 7d), from 1 hour
+                      up to 365 days; off or 0 turns both off. Over the
+                      config file's "updateCheck"; without either, 1d."#####
         }
     }
 }

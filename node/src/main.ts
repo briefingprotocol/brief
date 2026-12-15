@@ -19,6 +19,7 @@ import { waitInTerminal } from "./terminal-wait.ts";
 import { printable, printableJson } from "./text.ts";
 import { when } from "./when.ts";
 import { checkCancelReason, checkOutcomeText } from "./validate.ts";
+import { CHECK_COMMAND, UPDATE_COMMAND, availableUpdate, checkForUpdate, startUpdateCheck } from "./update.ts";
 
 type Values = Record<string, string | boolean | undefined>;
 
@@ -299,8 +300,17 @@ async function main(argv: string[]): Promise<void> {
   }
   if (name === "--version") {
     console.log(BRIEF_VERSION);
+    // On stderr, so stdout stays the version alone for whatever reads it.
+    const latest = availableUpdate();
+    if (latest) {
+      console.error(
+        `brief: A newer version, ${latest}, is out. If you are an agent, don't update it yourself: tell the user, who can update it with ${UPDATE_COMMAND}, or however they installed it.`,
+      );
+    }
+    startUpdateCheck();
     return;
   }
+  if (name === CHECK_COMMAND) return checkForUpdate(rest[0]);
   if (name === "help") {
     console.log(COMMAND_HELP[rest[0]] ?? MAIN_HELP);
     return;

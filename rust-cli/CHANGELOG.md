@@ -4,12 +4,17 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ## Unreleased
 
+### Added
+
+- `brief when` and `brief --version` say when a newer version is published, tell an agent to tell you rather than update it itself, and say how you can update it: with `cargo install --locked briefingprotocol-cli`, or however you installed it. They learn it from crates.io's index, never from the Briefing Room server, in a check that runs in the background at most once a day and never slows a command. `brief when` says so at most once a day too, and at once for an even newer version; `brief --version` every time. Nothing is installed for you. `"updateCheck"` in the config file, or `BRIEFING_UPDATE_CHECK` over it, sets how often both happen: whole seconds, or a number with `s`, `m`, `h` or `d` (`12h`, `7d`), from 1 hour up to 365 days, or `off` (or `0`); one it can't use, or under an hour, is the default of a day, and `brief when` asks the agent to tell you, as for the delay. `brief install` and `brief pair` never set it, and `pair` keeps it. No check where `BRIEFING_TOKEN` is set.
+
 ### Changed
 
 - The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
 - The refusal for a brief whose images would go over the inbox's image upload allowance (`413 quota_exceeded`) no longer names a 30-day window: the server sets the allowance and its window.
 - Updated the locked `serde_json` from 1.0.154 to 1.0.157, which fixes RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
 - Updated the locked `serde`, `serde_core` and `serde_derive` from 1.0.229, which crates.io has yanked, to 1.0.230.
+- On Windows a home or `XDG_STATE_HOME` needs a drive with its root (`C:\`) or a share on a server (`\\server\share`, either slash), as in the Node CLI: a server alone, `.`, `..` or `?` as a server or share, and every `\\?\` and `\\.\` path are refused.
 
 ## 0.1.1 - 2026-12-06
 

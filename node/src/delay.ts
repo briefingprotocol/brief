@@ -1,5 +1,5 @@
 import { CliError } from "./errors.ts";
-import { configPath, savedDelay, setUpLocally } from "./config.ts";
+import { configPath, savedSetting, setUpLocally } from "./config.ts";
 import { log } from "./log.ts";
 import { agentSession, readSession, updateSession } from "./state.ts";
 
@@ -15,13 +15,35 @@ const STOPPED = 4;
 
 const DELAY_FORMS = "It takes whole seconds (90), seconds or minutes (90s, 5m), or 0 to send briefs at once, up to 60 minutes.";
 
-/** A delay in seconds, from the variable's text or the config file's string or number; undefined for anything else. */
-export function parseDelay(value: unknown): number | undefined {
+const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 60 * 60, d: 24 * 60 * 60 };
+
+// What one setting takes: the units a number may end in (of s, m, h and d), at most how many digits
+// it has, and the most seconds.
+export interface DurationForms {
+  units: string;
+  digits: number;
+  max: number;
+}
+
+// The delay takes what it always has: up to four digits, seconds or minutes.
+const DELAY: DurationForms = { units: "sm", digits: 4, max: MAX_DELAY_SECONDS };
+
+/**
+ * A length of time in seconds, from a variable's text or the config file's string or number: whole
+ * seconds (90), or a number with one of `forms.units` (90s, 5m, 12h, 7d). Undefined for anything else.
+ * The delay and the update check's interval (src/update.ts) are both read with it, each with its own forms.
+ */
+export function parseDuration(value: unknown, forms: DurationForms): number | undefined {
   let seconds = Infinity;
   if (typeof value === "number" && Number.isInteger(value) && value >= 0) seconds = value;
-  const match = typeof value === "string" ? /^([0-9]{1,4})(s|m)?$/.exec(value) : null;
-  if (match) seconds = Number(match[1]) * (match[2] === "m" ? 60 : 1);
-  return seconds <= MAX_DELAY_SECONDS ? seconds : undefined;
+  const match = typeof value === "string" ? new RegExp(`^([0-9]{1,${forms.digits}})([${forms.units}])?$`).exec(value) : null;
+  if (match) seconds = Number(match[1]) * UNIT_SECONDS[match[2] ?? "s"];
+  return seconds <= forms.max ? seconds : undefined;
+}
+
+/** A delay in seconds, from the variable's text or the config file's string or number; undefined for anything else. */
+export function parseDelay(value: unknown): number | undefined {
+  return parseDuration(value, DELAY);
 }
 
 /**
@@ -35,7 +57,7 @@ export function delaySetting(): { seconds: number } | { bad: "variable" | "confi
     const seconds = parseDelay(variable);
     return seconds === undefined ? { bad: "variable" } : { seconds };
   }
-  const saved = savedDelay();
+  const saved = savedSetting("delay");
   if (saved === undefined) return { seconds: DEFAULT_DELAY_SECONDS };
   const seconds = parseDelay(saved);
   return seconds === undefined ? { bad: "config" } : { seconds };

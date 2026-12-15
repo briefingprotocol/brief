@@ -63,10 +63,10 @@ fn timestamp(time: SystemTime) -> u64 {
         .as_millis() as u64
 }
 
-fn state_dir() -> Option<PathBuf> {
+pub(crate) fn state_dir() -> Option<PathBuf> {
     let base = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
+        .filter(|path| config::fully_qualified(path))
         .or_else(|| config::home().map(|home| home.join(".local/state")))?;
     Some(base.join("briefingroom"))
 }
@@ -88,7 +88,7 @@ fn session_path(id: &str) -> Option<PathBuf> {
         .map(|dir| dir.join(format!("{id}.json")))
 }
 
-pub(super) fn create_private_dir(path: &Path) -> io::Result<()> {
+pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

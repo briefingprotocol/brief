@@ -7,6 +7,7 @@ import { staleSkillCopies } from "./install.ts";
 import { log, type LogFields } from "./log.ts";
 import { OPT_OUT_LINE, optedOut } from "./repo.ts";
 import { agentSession, readSession } from "./state.ts";
+import { UPDATE_COMMAND, ownVersion, startUpdateCheck, updateInterval, updateToAnnounce } from "./update.ts";
 
 // How long the one request may take: an agent runs this before its first brief and must not stall.
 const REACH_MS = 10_000;
@@ -60,7 +61,8 @@ export async function when(connect: () => Api): Promise<number> {
 
   const sessionId = agentSession();
   const hooks = seconds > 0 && sessionId !== undefined && readSession(sessionId).hooksActive === true;
-  log("when usable", { delay: seconds, hooks: hooks ? "yes" : "no", invalid });
+  const update = updateInterval();
+  log("when usable", { delay: seconds, hooks: hooks ? "yes" : "no", invalid, update: update.invalid && `invalid-${update.invalid}` });
   const delay = inWords(seconds);
   const lines = ["Briefing Room can be used here: it is set up and the server answered."];
   if (seconds === 0) {
@@ -105,6 +107,15 @@ export async function when(connect: () => Api): Promise<number> {
       `The brief skill in ${[...user, ...repo].join(" and ")} is not the one this brief CLI installs. Tell the user: one of them is out of date. ${fix}`,
     );
   }
+  if (update.problem) lines.push(update.problem);
+  // From the last check, an interval old at most; this one's answer is for a later session.
+  const latest = updateToAnnounce();
+  if (latest) {
+    lines.push(
+      `A newer brief CLI is out: ${latest} (this one is ${ownVersion()}). Don't update it yourself: tell the user, who can update it with ${UPDATE_COMMAND}, or however they installed it.`,
+    );
+  }
+  startUpdateCheck();
   console.log(lines.join("\n"));
   return 0;
 }

@@ -49,8 +49,46 @@ pub fn secret_in(text: &str) -> Option<Secret> {
     }
 }
 
+/// Whether `path` names the same place from any directory a command runs in. On Windows that is a
+/// drive with its root (`C:\`, `C:/`) or a share on a server (`\\server\share`, either slash), as in
+/// the Node CLI (fullyQualified).
+pub fn fully_qualified(path: &Path) -> bool {
+    if cfg!(windows) {
+        fully_qualified_on_windows(&path.to_string_lossy())
+    } else {
+        path.is_absolute()
+    }
+}
+
+// On Windows `\Users\alex` is absolute to `is_absolute` but on the current drive, and `C:Users` is
+// relative to C:'s current directory. A server without its share would put the config file in that
+// server's `.config` share, and the `\\?\` and `\\.\` forms have spellings that do the same
+// (`//?/UNC/server` parses as the server `?` and the share `UNC`), so neither is taken: `.`, `..` and
+// `?` are never a server or a share. On text, so it is tested on every platform.
+fn fully_qualified_on_windows(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    let separator = |byte: &u8| matches!(byte, b'\\' | b'/');
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && separator(&bytes[2])
+    {
+        return true;
+    }
+    if bytes.len() < 2 || !bytes[..2].iter().all(separator) {
+        return false;
+    }
+    let mut parts = path[2..].split(['\\', '/']);
+    let (Some(server), Some(share)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    [server, share]
+        .iter()
+        .all(|part| !part.is_empty() && !matches!(*part, "." | ".." | "?"))
+}
+
 pub fn home() -> Option<PathBuf> {
-    env::home_dir().filter(|path| path.is_absolute())
+    env::home_dir().filter(|path| fully_qualified(path))
 }
 
 pub fn require_home() -> Result<PathBuf> {
@@ -223,11 +261,13 @@ pub fn locally_set_up() -> bool {
     env_credential().is_some() || read_file().is_ok_and(|file| file["credential"].is_string())
 }
 
-pub fn saved_delay() -> Option<Value> {
+/// One of the config file's settings ("delay" or "updateCheck"), unchecked: None where
+/// BRIEFING_TOKEN is set, the file is broken or has none.
+pub fn saved_setting(name: &str) -> Option<Value> {
     if env_credential().is_some() {
         return None;
     }
-    read_file().ok()?.get("delay").cloned()
+    read_file().ok()?.get(name).cloned()
 }
 
 pub fn saved_name() -> Option<String> {
@@ -246,11 +286,13 @@ pub fn save(credential: &str, origin: &Url, name: Option<&str>) -> Result<Option
     if let Some(name) = name {
         file.insert("name", json!(name));
     }
-    // Pairing retains the local workflow setting even with an older saved credential.
-    if let Ok(previous) = &previous
-        && let Some(delay) = previous.get("delay")
-    {
-        file.insert("delay", delay.clone());
+    // Pairing retains the person's settings even with an older saved credential.
+    if let Ok(previous) = &previous {
+        for setting in ["delay", "updateCheck"] {
+            if let Some(value) = previous.get(setting) {
+                file.insert(setting, value.clone());
+            }
+        }
     }
     write_file(&file)?;
     Ok(match previous {
@@ -438,6 +480,51 @@ mod tests {
             b"{} x",
         ] {
             assert!(File::parse(text).is_none());
+        }
+    }
+
+    #[test]
+    fn fully_qualified_on_windows_is_a_drive_with_its_root_or_a_share_on_a_server() {
+        // The same cases as the Node CLI's (cli.test.ts, "fully qualified").
+        for path in [
+            r"C:\Users\alex",
+            "d:/home/alex",
+            "C:/",
+            r"\\server\share\alex",
+            r"\\server\share",
+            "//server/share",
+            r"\\server/share",
+        ] {
+            assert!(fully_qualified_on_windows(path), "{path}");
+        }
+        for path in [
+            r"\Users\alex",
+            "/home/alex",
+            r"C:Users\alex",
+            "C:",
+            ".",
+            "Users",
+            "",
+            r"\\fileserver",
+            r"\\fileserver\",
+            "//fileserver",
+            "//fileserver/",
+            r"\\\server\share",
+            r"\\server\.",
+            r"\\server\..\alex",
+            r"\\..\share",
+            r"\\server\?",
+            r"\\?\C:\Users",
+            r"\\?\UNC\server\share\alex",
+            r"\\?\UNC\fileserver",
+            r"\\?\UNC\server\.",
+            "//?/UNC/server",
+            "//?/C:/Users",
+            r"\\.\C:\Users",
+            "//./C:/Users",
+            r"\\?\Volume{x}\",
+        ] {
+            assert!(!fully_qualified_on_windows(path), "{path}");
         }
     }
 }

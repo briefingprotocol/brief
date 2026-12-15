@@ -3,9 +3,11 @@
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -35,6 +37,10 @@ impl Scratch {
             .current_dir(&self.repo)
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", self.dir.path().join("state"))
+            // No test asks crates.io whether a newer brief is out; the tests of that check turn it
+            // back on.
+            .env("BRIEFING_UPDATE_CHECK", "0")
+            .env_remove("BRIEFING_ROOM_REGISTRY_URL")
             .env_remove("BRIEFING_TOKEN")
             .env_remove("BRIEFING_API_URL")
             .env_remove("BRIEFING_DELAY")
@@ -337,4 +343,408 @@ fn installed_stop_hook_passes_the_wake_through_the_shell() {
     let missing = invoke(&empty);
     assert!(missing.status.success());
     assert!(missing.stdout.is_empty() && missing.stderr.is_empty());
+}
+
+// A stand-in for crates.io's sparse index: answers every request with `status` and `body`, and
+// keeps each request's path.
+fn fake_index(status: u16, body: String) -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).unwrap_or(0);
+            let line = String::from_utf8_lossy(&request[..read]);
+            let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
+            seen.lock().unwrap().push(path);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} Reply\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (url, requests)
+}
+
+const OWN: &str = env!("CARGO_PKG_VERSION");
+
+// What a check against the fake index found: a run with BRIEFING_ROOM_REGISTRY_URL keeps it in a
+// file of its own, never crates-latest.json.
+fn override_cache(scratch: &Scratch) -> Option<PathBuf> {
+    fs::read_dir(scratch.dir.path().join("state/briefingroom"))
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .find(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("crates-latest-"))
+        })
+}
+
+const NOTICE: &str = "brief: A newer version, 99.0.0, is out. If you are an agent, don't update it yourself: tell the user, who can update it with cargo install --locked briefingprotocol-cli, or however they installed it.\n";
+
+#[test]
+fn a_daily_check_of_crates_io_tells_of_a_newer_release_once_known() {
+    let scratch = Scratch::new();
+    let index = [
+        format!(r#"{{"name":"briefingprotocol-cli","vers":"{OWN}","yanked":false}}"#),
+        r#"{"name":"briefingprotocol-cli","vers":"99.0.0","yanked":false}"#.into(),
+        r#"{"name":"briefingprotocol-cli","vers":"100.0.0","yanked":true}"#.into(),
+        r#"{"name":"briefingprotocol-cli","vers":"101.0.0-rc.1","yanked":false}"#.into(),
+    ]
+    .join("\n");
+    let (url, requests) = fake_index(200, index);
+    let version = |check: &str, token: bool| {
+        let mut command = scratch.command(&["--version"]);
+        command
+            .env("BRIEFING_UPDATE_CHECK", check)
+            .env("BRIEFING_ROOM_REGISTRY_URL", &url);
+        if token {
+            command.env("BRIEFING_TOKEN", "configured");
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).starts_with(OWN));
+        String::from_utf8(output.stderr).unwrap()
+    };
+    // Unset, so the default of a day. The first run only starts the check, in the background, so it
+    // has nothing to say yet.
+    assert_eq!(version("", false), "");
+    let started = Instant::now();
+    while !override_cache(&scratch)
+        .and_then(|cache| fs::read_to_string(cache).ok())
+        .is_some_and(|text| text.contains("99.0.0"))
+    {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the check never wrote what the index said"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(*requests.lock().unwrap(), ["/br/ie/briefingprotocol-cli"]);
+
+    // A person asking for the version is told every time.
+    assert_eq!(version("", false), NOTICE);
+    assert_eq!(version("1d", false), NOTICE);
+    // A cloud environment installs brief afresh each session, and the variable turns it all off.
+    assert_eq!(version("1d", true), "");
+    assert_eq!(version("0", false), "");
+    // Once a day: none of those started another check.
+    thread::sleep(Duration::from_millis(200));
+    assert_eq!(requests.lock().unwrap().len(), 1);
+
+    // A run without the test registry reads crates.io's own answer, which says nothing newer, so
+    // what the test registry said never reaches it.
+    let state = scratch.dir.path().join("state/briefingroom");
+    assert!(!state.join("crates-latest.json").exists());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    fs::write(
+        state.join("crates-latest.json"),
+        format!(r#"{{"checkedAt":{now},"latest":"{OWN}"}}"#),
+    )
+    .unwrap();
+    let plain = scratch
+        .command(&["--version"])
+        .env("BRIEFING_UPDATE_CHECK", "1d")
+        .output()
+        .unwrap();
+    assert!(plain.status.success() && plain.stderr.is_empty());
+}
+
+#[test]
+fn with_a_relative_home_a_checkouts_config_file_never_sets_the_interval() {
+    let scratch = Scratch::new();
+    let config = scratch.repo.join(".config/briefingroom");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("config.json"), r#"{"updateCheck":"off"}"#).unwrap();
+    let state = scratch.dir.path().join("state/briefingroom");
+    fs::create_dir_all(&state).unwrap();
+    fs::write(
+        state.join("crates-latest.json"),
+        json!({"checkedAt": now_ms(), "latest": "99.0.0"}).to_string(),
+    )
+    .unwrap();
+    let output = scratch
+        .command(&["--version"])
+        .env("HOME", ".")
+        .env("BRIEFING_UPDATE_CHECK", "")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), NOTICE);
+}
+
+#[test]
+fn the_check_run_directly_keeps_to_the_rules_and_a_failure_says_nothing() {
+    let scratch = Scratch::new();
+    let (url, requests) = fake_index(500, r#"{"vers":"99.0.0"}"#.into());
+    let check = |setting: &str| {
+        let output = scratch
+            .command(&["__check-for-update"])
+            .env("BRIEFING_UPDATE_CHECK", setting)
+            .env("BRIEFING_ROOM_REGISTRY_URL", &url)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty() && output.stderr.is_empty());
+    };
+
+    // Off is off, even for the hidden command.
+    check("0");
+    assert_eq!(requests.lock().unwrap().len(), 0);
+
+    // Run directly, it claims the day itself, so a second run that day asks nothing.
+    check("1d");
+    check("1d");
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    let cache: Value =
+        serde_json::from_str(&fs::read_to_string(override_cache(&scratch).unwrap()).unwrap())
+            .unwrap();
+    assert!(cache["checkedAt"].is_u64() && cache.get("latest").is_none());
+    assert!(
+        fs::read_to_string(scratch.dir.path().join("state/briefingroom/brief.log"))
+            .unwrap()
+            .ends_with(" update-check failed reason=status-500\n")
+    );
+}
+
+const HOUR_MS: u64 = 60 * 60 * 1000;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64
+}
+
+// The file a run against the index at `url` keeps what it found in ("latest"), or what `brief when`
+// said of it ("notice").
+fn state_for(scratch: &Scratch, url: &str, name: &str) -> PathBuf {
+    use sha2::{Digest, Sha256};
+    let digest = hex::encode(Sha256::digest(url.as_bytes()));
+    scratch.dir.path().join(format!(
+        "state/briefingroom/crates-{name}-{}.json",
+        &digest[..16]
+    ))
+}
+
+fn cache_for(scratch: &Scratch, url: &str) -> PathBuf {
+    state_for(scratch, url, "latest")
+}
+
+fn write_cache(scratch: &Scratch, url: &str, cache: Value) {
+    let path = cache_for(scratch, url);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, cache.to_string()).unwrap();
+}
+
+fn write_config(scratch: &Scratch, config: Value) {
+    let dir = scratch.home.join(".config/briefingroom");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("config.json"), config.to_string()).unwrap();
+}
+
+const FORMS: &str = "Tell the user so they can fix it. It takes whole seconds (3600), or a number with s, m, h or d (3600s, 90m, 12h, 7d), from 1 hour up to 365 days, or off (or 0) to turn the check off.";
+
+#[test]
+fn the_interval_comes_from_the_variable_then_the_config_file_then_a_day() {
+    let scratch = Scratch::new();
+    let index = format!(r#"{{"name":"briefingprotocol-cli","vers":"{OWN}","yanked":false}}"#);
+    let (url, requests) = fake_index(200, index);
+    // The last check started 13 hours ago: due at 12h, not at a day.
+    let checks = |update_check: Option<Value>, variable: &str| {
+        let mut config = json!({});
+        if let Some(value) = update_check {
+            config["updateCheck"] = value;
+        }
+        write_config(&scratch, config);
+        write_cache(
+            &scratch,
+            &url,
+            json!({"checkedAt": now_ms() - 13 * HOUR_MS, "latest": OWN}),
+        );
+        let before = requests.lock().unwrap().len();
+        let output = scratch
+            .command(&["__check-for-update"])
+            .env("BRIEFING_UPDATE_CHECK", variable)
+            .env("BRIEFING_ROOM_REGISTRY_URL", &url)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty() && output.stderr.is_empty());
+        requests.lock().unwrap().len() - before
+    };
+    assert_eq!(checks(None, ""), 0);
+    assert_eq!(checks(Some(json!("1d")), ""), 0);
+    assert_eq!(checks(Some(json!("12h")), ""), 1);
+    assert_eq!(checks(Some(json!(43200)), ""), 1);
+    // The variable wins over the file, both ways.
+    assert_eq!(checks(Some(json!("1d")), "12h"), 1);
+    assert_eq!(checks(Some(json!("12h")), "7d"), 0);
+    assert_eq!(checks(Some(json!("off")), "12h"), 1);
+    for off in ["off", "0", "0d"] {
+        assert_eq!(checks(Some(json!("12h")), off), 0, "{off}");
+    }
+    assert_eq!(checks(Some(json!("off")), ""), 0);
+    assert_eq!(checks(Some(json!(0)), ""), 0);
+    // One it doesn't take is the default of a day, never passed over for the file.
+    assert_eq!(checks(Some(json!("12h")), "soon"), 0);
+    assert_eq!(checks(Some(json!("12 hours")), ""), 0);
+    assert_eq!(checks(Some(json!("366d")), ""), 0);
+    // Nor is one under an hour, but an hour is.
+    for short in ["59m", "3599", "3599s", "1s", "1"] {
+        assert_eq!(checks(Some(json!("12h")), short), 0, "{short}");
+    }
+    assert_eq!(checks(Some(json!(3599)), ""), 0);
+    assert_eq!(checks(Some(json!("1h")), ""), 1);
+    assert_eq!(checks(Some(json!("12h")), "3600"), 1);
+    assert_eq!(checks(Some(json!("12h")), "60m"), 1);
+    assert_eq!(requests.lock().unwrap().len(), 7);
+
+    // Off, there is no notice either.
+    write_cache(
+        &scratch,
+        &url,
+        json!({"checkedAt": now_ms(), "latest": "99.0.0"}),
+    );
+    write_config(&scratch, json!({"updateCheck": "off"}));
+    let version = scratch
+        .command(&["--version"])
+        .env("BRIEFING_UPDATE_CHECK", "")
+        .env("BRIEFING_ROOM_REGISTRY_URL", &url)
+        .output()
+        .unwrap();
+    assert!(version.status.success() && version.stderr.is_empty());
+}
+
+#[test]
+fn brief_when_gives_the_notice_once_an_interval_and_a_newer_version_at_once() {
+    let scratch = Scratch::new();
+    let (relay, _) = fake_index(200, r#"{"briefs":[]}"#.into());
+    let (url, requests) = fake_index(200, String::new());
+    let keys: Value = serde_json::from_str(
+        &fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/vectors/crypto/keys.json"
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let credential = keys["acceptedCredentials"][0]["text"].clone();
+    let paired = |update_check: Value| {
+        write_config(
+            &scratch,
+            json!({"credential": credential, "apiUrl": relay, "updateCheck": update_check}),
+        );
+    };
+    let when = |interval: &str| {
+        let output = scratch
+            .command(&["when"])
+            .env("BRIEFING_UPDATE_CHECK", interval)
+            .env("BRIEFING_ROOM_REGISTRY_URL", &url)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success(), "{stdout}");
+        assert!(stdout.starts_with("Briefing Room can be used here"));
+        stdout
+    };
+    let notice = |latest: &str| {
+        format!(
+            "A newer brief CLI is out: {latest} (this one is {OWN}). Don't update it yourself: tell the user, who can update it with cargo install --locked briefingprotocol-cli, or however they installed it.\n"
+        )
+    };
+
+    // Pairing keeps the interval, as it keeps the delay. The fake relay answers the welcome brief
+    // with what no server would, which is only a warning.
+    write_config(&scratch, json!({"delay": "5m", "updateCheck": "7d"}));
+    let mut pair = scratch
+        .command(&["pair", "--token"])
+        .env("BRIEFING_API_URL", &relay)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    pair.stdin
+        .take()
+        .unwrap()
+        .write_all(credential.as_str().unwrap().as_bytes())
+        .unwrap();
+    assert!(pair.wait_with_output().unwrap().status.success());
+    let saved = load(&scratch.home.join(".config/briefingroom/config.json"));
+    assert_eq!(
+        (&saved["delay"], &saved["updateCheck"]),
+        (&json!("5m"), &json!("7d"))
+    );
+
+    paired(json!("1d"));
+    let found = json!({"checkedAt": now_ms(), "latest": "99.0.0"});
+    write_cache(&scratch, &url, found.clone());
+    assert!(when("12h").ends_with(&notice("99.0.0")));
+    // It records that in a file of its own, never writing over what a check found, which a check
+    // could be replacing at that moment; and a check writing its answer again keeps the record.
+    assert_eq!(load(&cache_for(&scratch, &url)), found);
+    write_cache(&scratch, &url, found);
+    assert!(!when("12h").contains("A newer brief CLI"));
+    // A newer one than it gave is news.
+    write_cache(
+        &scratch,
+        &url,
+        json!({"checkedAt": now_ms(), "latest": "99.1.0"}),
+    );
+    assert!(when("12h").ends_with(&notice("99.1.0")));
+    assert!(!when("12h").contains("A newer brief CLI"));
+    // An interval after it gave it, it gives it again; the config file's interval when the
+    // variable is unset.
+    fs::write(
+        state_for(&scratch, &url, "notice"),
+        json!({"shownAt": now_ms() - 13 * HOUR_MS, "shown": "99.1.0"}).to_string(),
+    )
+    .unwrap();
+    assert!(!when("").contains("A newer brief CLI"));
+    paired(json!("12h"));
+    assert!(when("").ends_with(&notice("99.1.0")));
+
+    // A setting it can't use, or under an hour, is the default, and brief when names where it is
+    // set.
+    for value in ["weekly", "30m"] {
+        assert!(when(value).ends_with(&format!(
+            "BRIEFING_UPDATE_CHECK is not an interval brief can use for its update check, so the default of 1 day is used. {FORMS}\n"
+        )), "{value}");
+    }
+    // The delay takes what it always has: four digits at most, seconds or minutes.
+    for value in ["00000", "1h"] {
+        let output = scratch
+            .command(&["when"])
+            .env("BRIEFING_DELAY", value)
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(
+                "BRIEFING_DELAY is not a delay brief can use, so the default of 3 minutes is used."
+            ),
+            "{value}"
+        );
+    }
+    paired(json!(true));
+    let config = scratch.home.join(".config/briefingroom/config.json");
+    assert!(when("").ends_with(&format!(
+        "The \"updateCheck\" in {} is not an interval brief can use for its update check, so the default of 1 day is used. {FORMS}\n",
+        config.display()
+    )));
+    assert!(
+        fs::read_to_string(scratch.dir.path().join("state/briefingroom/brief.log"))
+            .unwrap()
+            .ends_with(" when usable delay=180 hooks=no update=invalid-config\n")
+    );
+    // None of these was due a check.
+    assert_eq!(requests.lock().unwrap().len(), 0);
 }

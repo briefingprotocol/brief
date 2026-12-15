@@ -20,7 +20,7 @@ import { log } from "./log.ts";
 import { proposedName } from "./pair-name.ts";
 import { CODE_LIFETIME_MS, Deadline, PAIR_WITHOUT_CODE, codeFor, expired, leaveKey, readSealedCredential, register, runAgain, type SealedEntry } from "./pairing.ts";
 import { capital, unreachable } from "./refusal.ts";
-import { HOW_TO_PAIR, finishPairing, pairWithToken, readPastedCredential, refuseWhereTokenIsSet } from "./pair.ts";
+import { HOW_TO_PAIR, finishPairing, pairWithToken, readPastedCredential, refuseWherePairingCantBeSaved } from "./pair.ts";
 import { NARROW_QUIET_ZONE, QUIET_ZONE, drawQr, qrSize } from "./qr.ts";
 
 
@@ -88,7 +88,7 @@ export async function pairByCode(options: { name?: string; printLink: boolean })
   // A credential pasted while the code showed, in place of a scan.
   let pasted: Credential | undefined;
   try {
-    refuseWhereTokenIsSet();
+    refuseWherePairingCantBeSaved();
     // As pair --token works it out: never the address saved by an earlier pairing.
     const server = resolveApiUrl({});
     if (Buffer.byteLength(server.url) > MAX_PAIRING_SERVER_BYTES) {

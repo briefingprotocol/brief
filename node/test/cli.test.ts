@@ -10,19 +10,21 @@ import {
   type ChildProcess,
   type SpawnOptionsWithoutStdio,
 } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import nodeCrypto, { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import { join, posix, win32 } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
+import { after, afterEach, before, beforeEach, describe, mock, test } from "node:test";
 import { proposedName } from "../src/pair-name.ts";
 import { PAIRING_LINK_PREFIX, formatCredential, newBriefId, pairingCodeTag, pairingLink, pairingPayload, parseCredential, sealBrief } from "../src/crypto.ts";
 import { Api } from "../src/api.ts";
 import { sendBrief } from "../src/post.ts";
 import { DEFAULT_API_URL } from "../src/config.ts";
+import { fullyQualified, writePrivately } from "../src/local-files.ts";
 import { NARROW_QUIET_ZONE, QUIET_ZONE, qrSize } from "../src/qr.ts";
 import { makeCredential, newKeyId, newRoot, newServerToken, sealAnswer } from "../src/crypto-device.ts";
 import { Phone } from "./phone.ts";
@@ -46,10 +48,17 @@ function sanitisedEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !key.startsWith("BRIEFING_") && !key.startsWith("CLAUDE") && key !== "XDG_STATE_HOME") env[key] = value;
   }
+  // No test asks npm whether a newer brief is out; the tests of that check turn it back on.
+  env.BRIEFING_UPDATE_CHECK = "0";
   return env;
 }
+// A test's home, scratch or relative, is USERPROFILE too, which os.homedir() reads on Windows in
+// place of HOME: otherwise a child there would find the real profile's config file and log.
+function withHome<T extends Record<string, string | undefined>>(env: T): T {
+  return env.HOME === undefined ? env : { ...env, USERPROFILE: env.HOME };
+}
 const spawn = (command: string, args: string[], options: SpawnOptionsWithoutStdio = {}) =>
-  nodeSpawn(command, args, { env: sanitisedEnv(), ...options });
+  nodeSpawn(command, args, { ...options, env: withHome(options.env ?? sanitisedEnv()) });
 const spawnSync = (command: string, args: string[]) => nodeSpawnSync(command, args, { env: sanitisedEnv() });
 const execFileSync = (command: string, args: string[]) => nodeExecFileSync(command, args, { env: sanitisedEnv() });
 
@@ -92,7 +101,14 @@ const RUN_LIMIT_MS = 60_000;
 
 function run(
   args: string[],
-  opts: { cwd?: string; stdin?: string; env?: Record<string, string>; nodeArgs?: string[]; onSpawn?: (child: ChildProcess) => void; limitMs?: number } = {},
+  opts: {
+    cwd?: string;
+    stdin?: string;
+    env?: Record<string, string>;
+    nodeArgs?: string[];
+    onSpawn?: (child: ChildProcess) => void;
+    limitMs?: number;
+  } = {},
 ): Promise<Run> {
   const env = sanitisedEnv();
   Object.assign(
@@ -513,7 +529,7 @@ describe("pair", () => {
     try {
       const socket = connect((server.address() as AddressInfo).port, "127.0.0.1");
       const [[connection]] = await Promise.all([once(server, "connection"), once(socket, "connect")]);
-      const env = { ...sanitisedEnv(), HOME: home, XDG_STATE_HOME: join(home, "state"), BRIEFING_API_URL: stub.url };
+      const env = withHome({ ...sanitisedEnv(), HOME: home, XDG_STATE_HOME: join(home, "state"), BRIEFING_API_URL: stub.url });
       const child = nodeSpawn(process.execPath, [CLI, "pair", "--token"], { stdio: [socket, "pipe", "pipe"], env, cwd: home });
       socket.destroy();
       connection.write(credential);
@@ -702,7 +718,7 @@ describe("the installed package", () => {
   test("npm installs a brief that starts as the shell runs it and without module detection, as on Node 22.0 to 22.6", { timeout: 120_000 }, () => {
     const scratch = join(home, "npm");
     mkdirSync(scratch);
-    const npmEnv = { PATH: process.env.PATH, HOME: home, npm_config_cache: join(scratch, "cache"), npm_config_update_notifier: "false" };
+    const npmEnv = withHome({ PATH: process.env.PATH, HOME: home, npm_config_cache: join(scratch, "cache"), npm_config_update_notifier: "false" });
     const packed = nodeExecFileSync("npm", ["pack", "--json", "--ignore-scripts", "--pack-destination", scratch], {
       cwd: new URL("..", import.meta.url).pathname,
       encoding: "utf8",
@@ -714,7 +730,7 @@ describe("the installed package", () => {
     const tarball = join(scratch, entry.filename);
     const prefix = join(scratch, "prefix");
     nodeExecFileSync("npm", ["install", "--global", "--offline", "--no-audit", "--no-fund", "--prefix", prefix, tarball], { env: npmEnv, stdio: "ignore" });
-    const env = { ...sanitisedEnv(), HOME: home };
+    const env = withHome({ ...sanitisedEnv(), HOME: home });
 
     const brief = join(prefix, "bin", "brief");
     for (const [command, args] of [[brief, []], [process.execPath, ["--no-experimental-detect-module", brief]]] as const) {
@@ -4042,7 +4058,8 @@ describe("when", () => {
   test("a BRIEFING_DELAY it doesn't take is the default, as the hook takes it, and when and delay say to tell the user", async () => {
     writePairedConfig();
     const problem = badDelay("BRIEFING_DELAY");
-    for (const value of ["5 min", "1.5", "-1", "61m", "3601", "5M", " 90", "PLANTED"]) {
+    // Four digits at most, and seconds or minutes only, though the update check's interval takes more.
+    for (const value of ["5 min", "1.5", "-1", "61m", "3601", "5M", " 90", "00000", "1h", "0d", "PLANTED"]) {
       const result = await run(["when"], { env: { BRIEFING_DELAY: value } });
       assert.deepEqual([result.code, result.stdout, result.stderr], [0, withoutHooks("3 minutes") + problem, ""], value);
     }
@@ -4052,6 +4069,324 @@ describe("when", () => {
     assert.match(log, / when usable delay=180 hooks=no invalid=variable\n/);
     assert.match(log, / delay start seconds=0 delay=invalid-variable\n/);
     assert.doesNotMatch(log, /PLANTED/);
+  });
+});
+
+// A stand-in for npm's registry: what it answers for @briefingprotocol/brief's dist-tags, and every
+// request made of it.
+async function fakeRegistry(reply: { status?: number; body: string }) {
+  const requests: string[] = [];
+  const server = createHttpServer((req, res) => {
+    requests.push(req.url ?? "");
+    res.writeHead(reply.status ?? 200, { "content-type": "application/json" }).end(reply.body);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { url, requests, reply, close: () => server.close() };
+}
+
+describe("a newer version", () => {
+  const own: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+  const state = () => join(home, "state", "briefingroom");
+  // npm's own answer, and the file a run with BRIEFING_ROOM_REGISTRY_URL keeps its answer in.
+  const cache = () => join(state(), "npm-latest.json");
+  const overrideCache = () => readdirSync(state()).find((name) => name.startsWith("npm-latest-"));
+  const notice = `A newer brief CLI is out: 99.0.0 (this one is ${own}). Don't update it yourself: tell the user, who can update it with npm install -g @briefingprotocol/brief, or however they installed it.\n`;
+  const versionNotice =
+    "brief: A newer version, 99.0.0, is out. If you are an agent, don't update it yourself: tell the user, who can update it with npm install -g @briefingprotocol/brief, or however they installed it.\n";
+  const knownToday = (latest: string) => {
+    mkdirSync(state(), { recursive: true });
+    writeFileSync(cache(), JSON.stringify({ checkedAt: Date.now(), latest }));
+  };
+
+  test("brief when starts a check of npm at most once a day, in the background, and says what it found once, as --version does every time", async () => {
+    writePairedConfig();
+    const registry = await fakeRegistry({ body: JSON.stringify({ latest: "99.0.0", next: "100.0.0-beta.1" }) });
+    try {
+      // Unset, so the default of a day.
+      const env = { BRIEFING_UPDATE_CHECK: "", BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      // The first when only starts the check, so it has nothing to say yet.
+      const first = await run(["when"], { env });
+      assert.deepEqual([first.code, first.stdout, first.stderr], [0, withoutHooks("3 minutes"), ""]);
+      const answer = () => {
+        const name = existsSync(state()) ? overrideCache() : undefined;
+        return name ? readFileSync(join(state(), name), "utf8") : "";
+      };
+      for (let waited = 0; !answer().includes("99.0.0"); waited += 50) {
+        assert.ok(waited < 10_000, "the check never wrote what npm said");
+        await sleep(50);
+      }
+      assert.deepEqual(registry.requests, ["/-/package/@briefingprotocol%2fbrief/dist-tags"]);
+
+      const second = await run(["when"], { env });
+      assert.deepEqual([second.code, second.stdout, second.stderr], [0, withoutHooks("3 minutes") + notice, ""]);
+      // brief when says it once a day; a person asking for the version is told every time.
+      assert.equal((await run(["when"], { env })).stdout, withoutHooks("3 minutes"));
+      for (let i = 0; i < 2; i++) {
+        const version = await run(["--version"], { env });
+        assert.match(version.stdout, /^\S+ \(\S+\)\n$/);
+        assert.equal(version.stderr, versionNotice);
+      }
+      // Once a day: none of them started another check.
+      await sleep(200);
+      assert.equal(registry.requests.length, 1);
+
+      // A cloud environment installs brief afresh each session, and the variable turns it all off.
+      const cloud = await run(["when"], { env: { ...env, BRIEFING_TOKEN: credential } });
+      assert.equal(cloud.stdout, withoutHooks("3 minutes"));
+      const off = await run(["--version"], { env: { ...env, BRIEFING_UPDATE_CHECK: "0" } });
+      assert.equal(off.stderr, "");
+
+      // What the test registry said is never what a run without it reads: that is npm's answer alone.
+      assert.equal(existsSync(cache()), false);
+      knownToday(own);
+      const plain = await run(["--version"], { env: { BRIEFING_UPDATE_CHECK: "1d" } });
+      assert.equal(plain.stderr, "");
+    } finally {
+      registry.close();
+    }
+  });
+
+  // The files a run against `registry` keeps what it found in, and brief when what it said.
+  const stateFor = (registry: { url: string }, name: "latest" | "notice") =>
+    join(state(), `npm-${name}-${createHash("sha256").update(registry.url).digest("hex").slice(0, 16)}.json`);
+  const cacheFor = (registry: { url: string }) => stateFor(registry, "latest");
+  const writeCache = (registry: { url: string }, cache: Record<string, unknown>) => {
+    mkdirSync(state(), { recursive: true });
+    writeFileSync(cacheFor(registry), JSON.stringify(cache));
+  };
+  const HOUR = 60 * 60 * 1000;
+
+  test("the interval comes from BRIEFING_UPDATE_CHECK, then the config file's updateCheck, then a day; off is off", async () => {
+    const registry = await fakeRegistry({ body: JSON.stringify({ latest: own }) });
+    try {
+      // The last check started 13 hours ago: due at 12h, not at a day.
+      const checks = async (updateCheck: unknown, variable: string) => {
+        writeConfig({ credential, ...(updateCheck === undefined ? {} : { updateCheck }) });
+        writeCache(registry, { checkedAt: Date.now() - 13 * HOUR, latest: own });
+        const before = registry.requests.length;
+        const result = await run(["__check-for-update"], { env: { BRIEFING_UPDATE_CHECK: variable, BRIEFING_ROOM_REGISTRY_URL: registry.url } });
+        assert.deepEqual([result.code, result.stdout, result.stderr], [0, "", ""]);
+        return registry.requests.length - before;
+      };
+      assert.equal(await checks(undefined, ""), 0);
+      assert.equal(await checks("1d", ""), 0);
+      assert.equal(await checks("12h", ""), 1);
+      assert.equal(await checks(43200, ""), 1);
+      // The variable wins over the file, both ways.
+      assert.equal(await checks("1d", "12h"), 1);
+      assert.equal(await checks("12h", "7d"), 0);
+      assert.equal(await checks("off", "12h"), 1);
+      for (const off of ["off", "0", "0d"]) assert.equal(await checks("12h", off), 0, off);
+      assert.equal(await checks("off", ""), 0);
+      assert.equal(await checks(0, ""), 0);
+      // One it doesn't take is the default of a day, never passed over for the file.
+      assert.equal(await checks("12h", "soon"), 0);
+      assert.equal(await checks("12 hours", ""), 0);
+      assert.equal(await checks("366d", ""), 0);
+      // Nor is one under an hour, but an hour is.
+      for (const short of ["59m", "3599", "3599s", "1s", "1"]) assert.equal(await checks("12h", short), 0, short);
+      assert.equal(await checks(3599, ""), 0);
+      assert.equal(await checks("1h", ""), 1);
+      assert.equal(await checks("12h", "3600"), 1);
+      assert.equal(await checks("12h", "60m"), 1);
+
+      // Off, there is no notice either; and brief when names a setting it can't use, and where.
+      writeCache(registry, { checkedAt: Date.now(), latest: "99.0.0" });
+      const env = { BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      writeConfig({ credential, updateCheck: "off" });
+      assert.equal((await run(["when"], { env: { ...env, BRIEFING_UPDATE_CHECK: "" } })).stdout, withoutHooks("3 minutes"));
+      assert.equal((await run(["--version"], { env: { ...env, BRIEFING_UPDATE_CHECK: "" } })).stderr, "");
+      const forms =
+        "Tell the user so they can fix it. It takes whole seconds (3600), or a number with s, m, h or d (3600s, 90m, 12h, 7d), from 1 hour up to 365 days, or off (or 0) to turn the check off.\n";
+      for (const [value, shown] of [["weekly", notice], ["30m", ""]]) {
+        const badVariable = await run(["when"], { env: { ...env, BRIEFING_UPDATE_CHECK: value } });
+        assert.equal(
+          badVariable.stdout,
+          withoutHooks("3 minutes") +
+            `BRIEFING_UPDATE_CHECK is not an interval brief can use for its update check, so the default of 1 day is used. ${forms}` +
+            shown,
+          value,
+        );
+      }
+      writeConfig({ credential, updateCheck: true });
+      const badFile = await run(["when"], { env: { ...env, BRIEFING_UPDATE_CHECK: "" } });
+      assert.equal(
+        badFile.stdout,
+        withoutHooks("3 minutes") + `The "updateCheck" in ${configFile()} is not an interval brief can use for its update check, so the default of 1 day is used. ${forms}`,
+      );
+      assert.match(readFileSync(join(state(), "brief.log"), "utf8"), / when usable delay=180 hooks=no update=invalid-config\n$/);
+      assert.equal(registry.requests.length, 7);
+    } finally {
+      registry.close();
+    }
+  });
+
+  test("brief when gives the notice once an interval, and of a version newer than the one it gave at once", async () => {
+    writePairedConfig();
+    const registry = await fakeRegistry({ body: JSON.stringify({ latest: own }) });
+    try {
+      const when = async (interval: string) => (await run(["when"], { env: { BRIEFING_UPDATE_CHECK: interval, BRIEFING_ROOM_REGISTRY_URL: registry.url } })).stdout;
+      const found = JSON.stringify({ checkedAt: Date.now(), latest: "99.0.0" });
+      writeCache(registry, JSON.parse(found));
+      assert.equal(await when("12h"), withoutHooks("3 minutes") + notice);
+      // It records that in a file of its own, never writing over what a check found, which a check
+      // could be replacing at that moment; and a check writing its answer again keeps the record.
+      assert.equal(readFileSync(cacheFor(registry), "utf8"), found);
+      writeCache(registry, JSON.parse(found));
+      assert.equal(await when("12h"), withoutHooks("3 minutes"));
+      // A newer one than it gave is news.
+      writeCache(registry, { checkedAt: Date.now(), latest: "99.1.0" });
+      assert.equal(await when("12h"), withoutHooks("3 minutes") + notice.replace("99.0.0", "99.1.0"));
+      assert.equal(await when("12h"), withoutHooks("3 minutes"));
+      // An interval after it gave it, it gives it again.
+      writeFileSync(stateFor(registry, "notice"), JSON.stringify({ shownAt: Date.now() - 13 * HOUR, shown: "99.1.0" }));
+      assert.equal(await when("1d"), withoutHooks("3 minutes"));
+      assert.equal(await when("12h"), withoutHooks("3 minutes") + notice.replace("99.0.0", "99.1.0"));
+      // None of these was due a check.
+      assert.equal(registry.requests.length, 0);
+    } finally {
+      registry.close();
+    }
+  });
+
+  test("state in the directory a command runs in is never read: not under a relative XDG_STATE_HOME or HOME", async () => {
+    const env = { BRIEFING_UPDATE_CHECK: "1d" };
+    // Relative to the directory the CLI runs in, home, XDG_STATE_HOME=state finds 99.0.0; ignored,
+    // it falls back to ~/.local/state, which knows of nothing newer.
+    knownToday("99.0.0");
+    const local = (root: string, latest: string) => {
+      mkdirSync(join(root, ".local", "state", "briefingroom"), { recursive: true });
+      writeFileSync(join(root, ".local", "state", "briefingroom", "npm-latest.json"), JSON.stringify({ checkedAt: Date.now(), latest }));
+    };
+    local(home, own);
+    assert.equal((await run(["--version"], { env: { ...env, XDG_STATE_HOME: "state" } })).stderr, "");
+    // With HOME=. a checkout's own .local/state would be the state directory: there is none instead.
+    const checkout = join(home, "checkout");
+    local(checkout, "99.0.0");
+    assert.equal((await run(["--version"], { cwd: checkout, env: { ...env, HOME: ".", XDG_STATE_HOME: "" } })).stderr, "");
+  });
+
+  test("with a relative HOME, a checkout's config file is never read: no credential, server or interval from it, and pair refuses", async () => {
+    // The checkout holds a config file that would turn the notice off and pair this computer.
+    const checkout = join(home, "checkout");
+    mkdirSync(join(checkout, ".config", "briefingroom"), { recursive: true });
+    const planted = JSON.stringify({ credential, apiUrl: stub.url, updateCheck: "off" });
+    writeFileSync(join(checkout, ".config", "briefingroom", "config.json"), planted);
+    knownToday("99.0.0");
+    const env = { HOME: ".", BRIEFING_UPDATE_CHECK: "" };
+    assert.equal((await run(["--version"], { cwd: checkout, env })).stderr, versionNotice);
+    const when = await run(["when"], { cwd: checkout, env });
+    assert.equal(when.code, 1);
+    assert.match(when.stdout, /^Briefing Room is not set up here\./);
+    const noHome = "brief: Could not determine the home directory. Set HOME to its absolute path.\n";
+    const list = await run(["list"], { cwd: checkout, env });
+    assert.deepEqual([list.code, list.stderr], [1, noHome]);
+    const paired = await run(["pair", "--token"], { cwd: checkout, env, stdin: credential });
+    assert.deepEqual([paired.code, paired.stderr], [1, noHome]);
+    assert.equal(readFileSync(join(checkout, ".config", "briefingroom", "config.json"), "utf8"), planted);
+  });
+
+  test("with a relative HOME, nothing is written in the directory a command runs in: no log, no session record, and install refuses", async () => {
+    // The checkout's would-be log and session record are links to the real config file.
+    writePairedConfig();
+    const config = readFileSync(configFile(), "utf8");
+    const checkout = join(home, "checkout");
+    // A git checkout, whose root is HOME=.: --repo can't tell it from the home directory.
+    execFileSync("git", ["init", "-q", checkout]);
+    const checkoutState = join(checkout, ".local", "state", "briefingroom");
+    mkdirSync(join(checkoutState, "sessions"), { recursive: true });
+    symlinkSync(configFile(), join(checkoutState, "brief.log"));
+    symlinkSync(configFile(), join(checkoutState, "sessions", "rel1.json"));
+    const env = { HOME: ".", XDG_STATE_HOME: "" };
+    const noHome = "brief: Could not determine the home directory. Set HOME to its absolute path.\n";
+
+    assert.equal((await run(["when"], { cwd: checkout, env })).code, 1);
+    const paired = await run(["pair", "--token"], { cwd: checkout, env, stdin: "not a credential" });
+    assert.deepEqual([paired.code, paired.stderr], [1, noHome]);
+    assert.equal((await run(["hook", "prompt"], { cwd: checkout, env, stdin: JSON.stringify({ session_id: "rel1", prompt: "hi" }) })).code, 0);
+    // Not even with Claude Code's settings somewhere absolute: the skill would still go under HOME.
+    for (const scope of ["--user", "--repo"]) {
+      for (const extra of [{}, { CLAUDE_CONFIG_DIR: join(home, "claude") }] as Record<string, string>[]) {
+        const install = await run(["install", scope], { cwd: checkout, env: { ...env, ...extra } });
+        assert.deepEqual([install.code, install.stdout, install.stderr], [1, "", noHome], scope);
+      }
+    }
+    assert.equal(readFileSync(configFile(), "utf8"), config);
+    assert.deepEqual(readdirSync(checkout).sort(), [".git", ".local"]);
+    assert.deepEqual(readdirSync(checkoutState).sort(), ["brief.log", "sessions"]);
+    assert.deepEqual(readdirSync(join(checkoutState, "sessions")), ["rel1.json"]);
+  });
+
+  test("a file linked in place of the check's, the notice's or a session record is replaced, and none of it is copied, so the credential stays in the config file alone", async () => {
+    writePairedConfig();
+    const config = readFileSync(configFile(), "utf8");
+    const registry = await fakeRegistry({ body: JSON.stringify({ latest: "99.0.0" }) });
+    try {
+      mkdirSync(join(state(), "sessions"), { recursive: true });
+      symlinkSync(configFile(), cacheFor(registry));
+      symlinkSync(configFile(), stateFor(registry, "notice"));
+      symlinkSync(configFile(), join(state(), "sessions", "lnk1.json"));
+      const env = { BRIEFING_UPDATE_CHECK: "1d", BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      // The config file holds no checkedAt, so a check is due.
+      const check = await run(["__check-for-update"], { env });
+      assert.deepEqual([check.code, check.stdout, check.stderr, registry.requests.length], [0, "", "", 1]);
+      assert.equal((await run(["when"], { env })).stdout, withoutHooks("3 minutes") + notice);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(cacheFor(registry), "utf8"))), ["checkedAt", "latest"]);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(stateFor(registry, "notice"), "utf8"))), ["shownAt", "shown"]);
+      assert.equal((await run(["hook", "prompt"], { stdin: JSON.stringify({ session_id: "lnk1", prompt: "hi" }) })).code, 0);
+      assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(state(), "sessions", "lnk1.json"), "utf8"))).sort(), ["hooksActive", "promptAt"]);
+      assert.equal(readFileSync(configFile(), "utf8"), config);
+      for (const name of [...readdirSync(state()).filter((name) => name !== "sessions"), ...readdirSync(join(state(), "sessions")).map((name) => join("sessions", name))]) {
+        const file = join(state(), name);
+        assert.equal(lstatSync(file).isFile(), true, name);
+        assert.equal(lstatSync(file).mode & 0o777, 0o600, name);
+        assert.equal(readFileSync(file, "utf8").includes(credential), false, name);
+      }
+    } finally {
+      registry.close();
+    }
+  });
+
+  test("the check, however it is run, keeps to the rules, reads at most 64 KiB, and says nothing of a failure", async () => {
+    const registry = await fakeRegistry({ body: "" });
+    try {
+      const env = { BRIEFING_UPDATE_CHECK: "1d", BRIEFING_ROOM_REGISTRY_URL: registry.url };
+      // Off is off, even for the hidden command, and run directly it claims the day itself.
+      const check = async (extra: Record<string, string> = {}) => {
+        const result = await run(["__check-for-update"], { env: { ...env, ...extra } });
+        assert.deepEqual([result.code, result.stdout, result.stderr], [0, "", ""]);
+      };
+      await check({ BRIEFING_UPDATE_CHECK: "0" });
+      assert.equal(registry.requests.length, 0);
+      Object.assign(registry.reply, { body: JSON.stringify({ latest: own }) });
+      await check();
+      await check();
+      assert.equal(registry.requests.length, 1);
+
+      for (const reply of [
+        { body: JSON.stringify({ latest: "99.0.0-rc.1" }) },
+        { body: JSON.stringify({ latest: "99.0" }) },
+        { body: "not json" },
+        { body: JSON.stringify({ latest: "99.0.0", padding: "x".repeat(64 * 1024) }) },
+        { status: 500, body: JSON.stringify({ latest: "99.0.0" }) },
+      ]) {
+        Object.assign(registry.reply, { status: 200 }, reply);
+        // A new day.
+        writeFileSync(join(state(), overrideCache()!), JSON.stringify({ checkedAt: 0, latest: own }));
+        await check();
+        assert.equal(JSON.parse(readFileSync(join(state(), overrideCache()!), "utf8")).latest, own, reply.body.slice(0, 40));
+        assert.equal((await run(["--version"], { env })).stderr, "", reply.body.slice(0, 40));
+      }
+      assert.equal(registry.requests.length, 6);
+      assert.match(
+        readFileSync(join(state(), "brief.log"), "utf8"),
+        / update-check latest=\S+\n(.* update-check failed reason=unusable-reply\n){4}.* update-check failed reason=status-500\n$/,
+      );
+    } finally {
+      registry.close();
+    }
   });
 });
 
@@ -4112,8 +4447,9 @@ describe("the delay in the config file", () => {
     assert.match((await run(["delay", "0"])).stderr, /^brief: Briefing Room is not set up here/);
     assert.match((await run(["list"])).stderr, /^brief: Briefing Room is not set up here\. Ask the user to run brief pair/);
 
-    // Pairing keeps it, and so does installing again; --remove-hooks never touches it.
-    writeConfig({ delay: "5m" });
+    // Pairing keeps it, and the update check's interval, and so does installing again; --remove-hooks
+    // never touches them.
+    writeConfig({ delay: "5m", updateCheck: "7d" });
     const paired = await run(["pair", "--token"], { stdin: credential });
     assert.equal(paired.code, 0, paired.stderr);
     assert.match(paired.stdout, new RegExp(`\nKept the delay of 5 minutes in ${escapeRegExp(configShown)}\.\n`));
@@ -4123,7 +4459,7 @@ describe("the delay in the config file", () => {
     const again = await run(["install"], { cwd: repo });
     assert.match(again.stdout, new RegExp(`\nKept the delay of 5 minutes in ${escapeRegExp(configShown)}\.\n`));
     await run(["install", "--remove-hooks"], { cwd: repo });
-    assert.deepEqual(JSON.parse(readFileSync(configFile(), "utf8")), { credential, apiUrl: stub.url, delay: "5m" });
+    assert.deepEqual(JSON.parse(readFileSync(configFile(), "utf8")), { credential, apiUrl: stub.url, delay: "5m", updateCheck: "7d" });
     assert.equal((await run(["when"])).stdout, withoutHooks("5 minutes"));
 
     // With BRIEFING_TOKEN set no config file is read, so none is written.
@@ -4133,7 +4469,7 @@ describe("the delay in the config file", () => {
   });
 
   test("install run by a person at a terminal sets 5 minutes", { skip: !hasPty && "needs python3 with pty and termios" }, () => {
-    const env = { ...sanitisedEnv(), HOME: home, XDG_STATE_HOME: join(home, "state") };
+    const env = withHome({ ...sanitisedEnv(), HOME: home, XDG_STATE_HOME: join(home, "state") });
     const result = nodeSpawnSync("python3", [new URL("./pty-run.py", import.meta.url).pathname, "100", "30", process.execPath, CLI, "install", "--user"], {
       env,
       input: "",
@@ -4985,6 +5321,56 @@ describe("BRIEFING_TOKEN", () => {
 });
 
 describe("configuration", () => {
+  test("a home or state directory is used only when fully qualified: on Windows, with its drive and root, or a UNC path", () => {
+    for (const dir of ["/home/alex", "/"]) assert.equal(fullyQualified(dir, posix), true, dir);
+    for (const dir of [".", "home", "./state", ""]) assert.equal(fullyQualified(dir, posix), false, dir);
+    // The same cases as the native CLI's (config.rs, fully_qualified_on_windows).
+    for (const dir of [String.raw`C:\Users\alex`, "d:/home/alex", "C:/", String.raw`\\server\share\alex`, String.raw`\\server\share`, "//server/share", String.raw`\\server/share`]) {
+      assert.equal(fullyQualified(dir, win32), true, dir);
+    }
+    // isAbsolute takes the first: a path on whichever drive the command runs from. A server without
+    // its share, \\fileserver, would put the config file in its .config share, as would the spellings
+    // of one with the share `.`, and the \\?\ and \\.\ forms, which are never taken.
+    for (const dir of [String.raw`\Users\alex`, "/home/alex", String.raw`C:Users\alex`, "C:", ".", "Users", "",
+      String.raw`\\fileserver`, String.raw`\\fileserver\ `.trim(), "//fileserver", "//fileserver/", String.raw`\\\server\share`,
+      String.raw`\\server\.`, String.raw`\\server\..\alex`, String.raw`\\..\share`, String.raw`\\server\?`,
+      String.raw`\\?\C:\Users`, String.raw`\\?\UNC\server\share\alex`, String.raw`\\?\UNC\fileserver`, String.raw`\\?\UNC\server\.`,
+      "//?/UNC/server", "//?/C:/Users", String.raw`\\.\C:\Users`, "//./C:/Users", String.raw`\\?\Volume{x}\ `.trim()]) {
+      assert.equal(fullyQualified(dir, win32), false, dir);
+    }
+  });
+
+  test("a private file is written as a new file at mode 600 renamed over the old, so a link in its place is replaced, not written through", () => {
+    const target = join(home, "elsewhere.json");
+    writeFileSync(target, "kept");
+    const file = join(home, "state.json");
+    symlinkSync(target, file);
+    writePrivately(file, "new");
+    assert.equal(readFileSync(target, "utf8"), "kept");
+    assert.equal(readFileSync(file, "utf8"), "new");
+    writeFileSync(file, "open to all", { mode: 0o644 });
+    chmodSync(file, 0o644);
+    writePrivately(file, "newer");
+    assert.equal(lstatSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(readdirSync(home).sort(), ["elsewhere.json", "state.json"]);
+  });
+
+  test("a write that finds a file at its temporary name fails and leaves that file, which it didn't create", () => {
+    const file = join(home, "state.json");
+    const taken = `${file}.${"00".repeat(6)}.tmp`;
+    writeFileSync(taken, "someone else's");
+    mock.method(nodeCrypto, "randomBytes", (size: number) => Buffer.alloc(size));
+    syncBuiltinESMExports();
+    try {
+      assert.throws(() => writePrivately(file, "new"), { code: "EEXIST" });
+    } finally {
+      mock.restoreAll();
+      syncBuiltinESMExports();
+    }
+    assert.equal(readFileSync(taken, "utf8"), "someone else's");
+    assert.equal(existsSync(file), false);
+  });
+
   test("an empty BRIEFING_API_URL falls back to the saved URL", async () => {
     writeConfig({ credential, apiUrl: stub.url });
     const result = await run(["list"], { env: { BRIEFING_API_URL: "" } });

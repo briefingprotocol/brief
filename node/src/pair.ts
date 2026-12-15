@@ -44,19 +44,21 @@ export const PHONE_TOKEN_AS_ARGUMENT =
 const MAX_INPUT = 1797 + 64;
 const TOO_LONG = "That is longer than a credential, so it was not read. Copy the credential again from the Briefing Room app.";
 
-// The config file pair writes would be shadowed by BRIEFING_TOKEN and never used.
-export function refuseWhereTokenIsSet(): void {
+// The config file pair writes would be shadowed by BRIEFING_TOKEN and never used, and with a relative
+// HOME there is nowhere to write it: both are refused before the phone is involved.
+export function refuseWherePairingCantBeSaved(): void {
   if (tokenVariable()) {
     throw new CliError(
       `${TOKEN_VARIABLE} is set, so a saved pairing wouldn't be used. Unset ${TOKEN_VARIABLE} (and remove it from your shell ` +
         "startup file if it's there), then run brief pair again.",
     );
   }
+  configPath();
 }
 
 /** `brief pair --token`: the credential the person copied in the app, from a hidden prompt or a pipe. */
 export async function pairWithToken(promptPrefix = ""): Promise<void> {
-  refuseWhereTokenIsSet();
+  refuseWherePairingCantBeSaved();
   // Not the address saved earlier: pairing again without BRIEFING_API_URL moves a computer to the
   // default server, which is where the app keeps its inboxes.
   const server = resolveApiUrl({});
@@ -91,8 +93,9 @@ export async function finishPairing(
     credential: formatCredential(credential),
     ...(server.url === DEFAULT_API_URL ? {} : { apiUrl: server.url }),
     ...(name === undefined ? {} : { name }),
-    // The person's choice, whatever pairing replaces.
+    // The person's choices, whatever pairing replaces.
     ...(typeof file === "object" && file.delay !== undefined ? { delay: file.delay } : {}),
+    ...(typeof file === "object" && file.updateCheck !== undefined ? { updateCheck: file.updateCheck } : {}),
   });
   // The name is the person's own (--name or the host name, checked by pair-name.ts), as the app shows it.
   console.log(`${name === undefined ? "This computer" : name} is paired with ${server.name}.\nThe credential is saved in ${configPath()}.`);

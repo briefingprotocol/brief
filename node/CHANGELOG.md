@@ -4,11 +4,18 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 
 ## Unreleased
 
+### Added
+
+- `brief when` and `brief --version` say when a newer version is published, tell an agent to tell you rather than update it itself, and say how you can update it: with `npm install -g @briefingprotocol/brief`, or however you installed it. They learn it from npm, never from the Briefing Room server, in a check that runs in the background at most once a day, reads at most 64 KiB, and never slows a command. `brief when` says so at most once a day too, and at once for an even newer version; `brief --version` every time. Nothing is installed for you. `"updateCheck"` in the config file, or `BRIEFING_UPDATE_CHECK` over it, sets how often both happen: whole seconds, or a number with `s`, `m`, `h` or `d` (`12h`, `7d`), from 1 hour up to 365 days, or `off` (or `0`); one it can't use, or under an hour, is the default of a day, and `brief when` asks the agent to tell you, as for the delay. `brief install` and `brief pair` never set it, and `pair` keeps it. No check where `BRIEFING_TOKEN` is set.
+
 ### Changed
 
 - The help for `post` no longer states a figure for the image upload allowance: the server sets it, and it can differ by inbox.
 - The refusal for a brief whose images would go over the inbox's image upload allowance (`413 quota_exceeded`) no longer names a 30-day window: the server sets the allowance and its window.
 - The pairing, sending and waiting code no longer depends on a terminal, the filesystem or `node:crypto`, so it can run in a web browser. Under the `browser` import condition, `node:crypto` is replaced by a shim on `@noble/hashes` and `@noble/ciphers`, and the crypto vectors are run again against it (`npm run test:browser`). The CLI itself is unchanged: it still uses `node:crypto`, and the browser libraries are dev dependencies, not in the bundle.
+- A relative `XDG_STATE_HOME` is ignored, as the XDG spec says and the native CLI already does: the log, the session records and the update check's answer then go under `~/.local/state`, never into the directory a command runs in. A relative `HOME` (on Windows, one without its drive, like `\Users\alex`) is refused too, as the native CLI refuses it, so the CLI's own files are never read from or written to the directory a command runs in: no config file, so no credential (`brief when` says Briefing Room is not set up, other commands say to set `HOME` to its absolute path, and `brief pair` refuses before it starts) and no settings; no state directory unless `XDG_STATE_HOME` is fully qualified, which still holds the log, the session records and the update check's files, so otherwise no log, no session records, and no update check or notice; and `brief install` refuses, `--user` and `--repo` alike, since without a home it can't tell a repository from it. On Windows a home or `XDG_STATE_HOME` needs a drive with its root (`C:\`) or a share on a server (`\\server\share`, either slash): a server alone, `.`, `..` or `?` as a server or share, and every `\\?\` and `\\.\` path are refused.
+- A session record with a field the native CLI can't read, such as a negative process id, is read as empty, as the native CLI reads it.
+- The session records, and the update check's files, are written as the config file is: to a new file with a random name, created only where nothing is and never readable by anyone else, then renamed over the old one; and with only the fields they hold, so a file linked in their place is never copied into them.
 
 ## 0.1.1 - 2026-12-04
 
