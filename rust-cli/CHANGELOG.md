@@ -8,6 +8,7 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 - `brief install --user` (or with no flag, `--no-hooks` or `--remove-hooks`) refuses a `CLAUDE_CONFIG_DIR` that is not an absolute path, before writing anything, as a relative `HOME` is refused: it would make a folder in the directory a command runs in pass for Claude Code's own, and the user's settings and skill would be written there. `brief pair` still pairs, and says in a warning that it installed nothing. `brief install --repo` and `brief when` leave Claude Code's user copy of the skill out of what they compare. On Windows it needs a drive with its root or a share on a server, as a home does. An empty `CLAUDE_CONFIG_DIR` still means unset.
 - `brief pair`'s warning when it could not install the skill or the hooks says why, as the Node CLI's does.
+- Two checks that only a server that lies would fail are gone, as the spec's new trust model says: brief metadata that names another well-formed brief id is read as the brief asked for (the id must still have a brief id's shape, and the id printed is still always the one you gave), and an image upload is stored once the server answers `200`, without its receipt having to repeat the upload's id and size (any other `2xx` still fails the post). Nothing an honest server sends is handled differently.
 
 ## 0.1.2 - 2026-12-15
 
