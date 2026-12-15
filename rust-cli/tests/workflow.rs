@@ -96,6 +96,122 @@ fn missing_absolute_home_never_writes_in_the_repository() {
 }
 
 #[test]
+fn a_relative_claude_config_dir_is_never_taken_for_the_users_own() {
+    let scratch = Scratch::new();
+    // Relative, it would name the checkout's .claude, where nothing of the user's may go.
+    fs::create_dir_all(scratch.repo.join(".claude")).unwrap();
+    let refused = "brief: CLAUDE_CONFIG_DIR is not an absolute path. Set it to its absolute path, or unset it.\n";
+    for args in [
+        &["install"][..],
+        &["install", "--user"],
+        &["install", "--no-hooks"],
+        &["install", "--remove-hooks"],
+    ] {
+        let output = scratch
+            .command(args)
+            .env("CLAUDE_CONFIG_DIR", ".claude")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "", "{args:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), refused, "{args:?}");
+    }
+    let untouched = |scratch: &Scratch| {
+        assert_eq!(
+            fs::read_dir(scratch.repo.join(".claude")).unwrap().count(),
+            0
+        );
+        assert!(!scratch.home.join(".agents").exists());
+    };
+    untouched(&scratch);
+    assert!(!scratch.home.join(".config").exists());
+
+    // Pairing works, and its install is refused as a warning, as any failure of it is. The fake
+    // relay answers the welcome brief with what no server would, which is only a warning too.
+    let (relay, _) = fake_index(200, r#"{"briefs":[]}"#.into());
+    let mut pair = scratch
+        .command(&["pair", "--token"])
+        .env("CLAUDE_CONFIG_DIR", ".claude")
+        .env("BRIEFING_API_URL", &relay)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    pair.stdin
+        .take()
+        .unwrap()
+        .write_all(test_credential().as_str().unwrap().as_bytes())
+        .unwrap();
+    let paired = pair.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&paired.stderr);
+    assert!(paired.status.success(), "{stderr}");
+    assert!(
+        stderr.lines().any(|line| line
+            == "Warning: could not install the skill: CLAUDE_CONFIG_DIR is not an absolute path. Set it to its absolute path, or unset it."),
+        "{stderr}"
+    );
+    untouched(&scratch);
+
+    // --repo never uses it, and with when reads the user's copies without Claude Code's.
+    let in_repo = scratch
+        .command(&["install", "--repo"])
+        .env("CLAUDE_CONFIG_DIR", ".claude")
+        .output()
+        .unwrap();
+    assert!(in_repo.status.success());
+    assert!(scratch.repo.join(".claude/skills/brief/SKILL.md").is_file());
+    fs::create_dir_all(scratch.home.join(".agents/skills/brief")).unwrap();
+    fs::write(
+        scratch.home.join(".agents/skills/brief/SKILL.md"),
+        "an older skill",
+    )
+    .unwrap();
+    fs::write(
+        scratch.repo.join(".claude/skills/brief/SKILL.md"),
+        "an older skill",
+    )
+    .unwrap();
+    let when = scratch
+        .command(&["when"])
+        .env("CLAUDE_CONFIG_DIR", ".claude")
+        .env("BRIEFING_API_URL", &relay)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&when.stdout);
+    assert!(when.status.success(), "{stdout}");
+    assert_eq!(
+        stdout
+            .lines()
+            .filter(|line| line.starts_with("The brief skill"))
+            .collect::<Vec<_>>(),
+        [
+            "The brief skill in ~/.agents/skills/brief and this repository's .claude/skills/brief is not the one this brief CLI installs. Tell the user: one of them is out of date. brief install --user updates their user's copy, and brief install --repo the repository's, for them to commit."
+        ]
+    );
+
+    let unset = scratch
+        .command(&["install", "--user"])
+        .env("CLAUDE_CONFIG_DIR", "")
+        .output()
+        .unwrap();
+    assert!(unset.status.success());
+    assert!(scratch.home.join(".claude/skills/brief/SKILL.md").is_file());
+    assert!(scratch.home.join(".claude/settings.json").is_file());
+
+    // An absolute one is where Claude Code's skill and settings go.
+    let absolute = scratch.dir.path().join("claude-config");
+    let moved = scratch
+        .command(&["install", "--user"])
+        .env("CLAUDE_CONFIG_DIR", &absolute)
+        .output()
+        .unwrap();
+    assert!(moved.status.success());
+    assert!(absolute.join("skills/brief/SKILL.md").is_file());
+    assert!(absolute.join("settings.json").is_file());
+}
+
+#[test]
 fn installs_to_the_selected_scope_and_removes_only_its_hooks() {
     let scratch = Scratch::new();
     let settings = scratch.home.join(".claude/settings.json");
