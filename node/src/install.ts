@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { CliError } from "./errors.ts";
 import { log } from "./log.ts";
 import { readConfigFile, saveConfig, tokenVariable } from "./config.ts";
-import { homeDir, requireHome } from "./local-files.ts";
+import { fullyQualified, homeDir, requireHome } from "./local-files.ts";
 import { DEFAULT_DELAY_SECONDS, MAX_DELAY_SECONDS, delaySetting, inWords, parseDelay } from "./delay.ts";
 import { LIMIT_FLAG } from "./hook.ts";
 import { repositoryRootOf } from "./repo.ts";
@@ -24,17 +24,28 @@ interface SkillCopy {
   shown: string;
 }
 
+const RELATIVE_CONFIG_DIR = "CLAUDE_CONFIG_DIR is not an absolute path. Set it to its absolute path, or unset it.";
+
+// Claude Code's own directory, $CLAUDE_CONFIG_DIR when it is set, and how messages name it. None
+// where that isn't fully qualified (local-files.ts), as with a relative HOME: it would be a folder
+// under the directory a command runs in, taken for the user's own settings and skills.
+function claudeDir(home: string): { dir: string; shown: string } | undefined {
+  const configDir = process.env.CLAUDE_CONFIG_DIR;
+  if (!configDir) return { dir: join(home, ".claude"), shown: join("~", ".claude") };
+  return fullyQualified(configDir) ? { dir: configDir, shown: configDir } : undefined;
+}
+
 // Where each harness reads the user's skills. Claude Code reads them from $CLAUDE_CONFIG_DIR when
 // it is set, as it does its settings; Codex (per the Agent Skills spec) from ~/.agents. Both read
-// the same files: they need only `name` and `description` in SKILL.md's frontmatter.
+// the same files: they need only `name` and `description` in SKILL.md's frontmatter. Claude Code's
+// is left out where its directory can't be used.
 function userCopies(home: string): SkillCopy[] {
-  const configDir = process.env.CLAUDE_CONFIG_DIR;
-  const claude = configDir
-    ? { dir: join(configDir, "skills", "brief"), shown: join(configDir, "skills", "brief") }
-    : { dir: join(home, ".claude", "skills", "brief"), shown: join("~", ".claude", "skills", "brief") };
+  const claude = claudeDir(home);
   const codex = join(".agents", "skills", "brief");
   return [
-    { harness: "Claude Code", ...claude },
+    ...(claude === undefined
+      ? []
+      : [{ harness: "Claude Code" as const, dir: join(claude.dir, "skills", "brief"), shown: join(claude.shown, "skills", "brief") }]),
     { harness: "Codex", dir: join(home, codex), shown: join("~", codex) },
   ];
 }
@@ -145,12 +156,13 @@ function repositorySettings(root: string): SettingsFile {
   return { file: join(root, ".claude", "settings.json"), shown: join(".claude", "settings.json"), install: "brief install --repo" };
 }
 
-// Claude Code reads user settings from $CLAUDE_CONFIG_DIR when it is set.
+// Claude Code reads user settings from $CLAUDE_CONFIG_DIR when it is set. Every command that writes
+// the user's level asks for these first, so one that can't be used is refused before anything is
+// written.
 function userSettings(home: string): SettingsFile {
-  const configDir = process.env.CLAUDE_CONFIG_DIR;
-  const install = "brief install --user";
-  if (configDir) return { file: join(configDir, "settings.json"), shown: join(configDir, "settings.json"), install };
-  return { file: join(home, ".claude", "settings.json"), shown: join("~", ".claude", "settings.json"), install };
+  const claude = claudeDir(home);
+  if (claude === undefined) throw new CliError(RELATIVE_CONFIG_DIR);
+  return { file: join(claude.dir, "settings.json"), shown: join(claude.shown, "settings.json"), install: "brief install --user" };
 }
 
 // Reads Claude Code's settings and checks they can take the hooks. Undefined

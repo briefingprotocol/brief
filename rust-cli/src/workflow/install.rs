@@ -37,30 +37,34 @@ struct Settings {
     command: &'static str,
 }
 
-fn claude_config(home: &Path) -> (PathBuf, String) {
-    if let Some(dir) = env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
-        let path = PathBuf::from(dir);
-        let shown = path.display().to_string();
-        (path, shown)
-    } else {
-        (home.join(".claude"), "~/.claude".to_owned())
-    }
+const RELATIVE_CONFIG_DIR: &str =
+    "CLAUDE_CONFIG_DIR is not an absolute path. Set it to its absolute path, or unset it.";
+
+// Claude Code's own directory, $CLAUDE_CONFIG_DIR when it is set, and how messages name it. None
+// where that isn't fully qualified (config::fully_qualified), as with a relative HOME: it would be a
+// folder under the directory a command runs in, taken for the user's own settings and skills.
+fn claude_config(home: &Path) -> Option<(PathBuf, String)> {
+    let Some(dir) = env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty()) else {
+        return Some((home.join(".claude"), "~/.claude".to_owned()));
+    };
+    let path = PathBuf::from(dir);
+    let shown = path.display().to_string();
+    config::fully_qualified(&path).then_some((path, shown))
 }
 
-fn user_copies(home: &Path) -> [Copy; 2] {
-    let (claude, shown) = claude_config(home);
-    [
-        Copy {
-            harness: "Claude Code",
-            dir: claude.join("skills/brief"),
-            shown: format!("{shown}/skills/brief"),
-        },
-        Copy {
-            harness: "Codex",
-            dir: home.join(".agents/skills/brief"),
-            shown: "~/.agents/skills/brief".to_owned(),
-        },
-    ]
+// Claude Code's is left out where its directory can't be used.
+fn user_copies(home: &Path) -> Vec<Copy> {
+    let claude = claude_config(home).map(|(claude, shown)| Copy {
+        harness: "Claude Code",
+        dir: claude.join("skills/brief"),
+        shown: format!("{shown}/skills/brief"),
+    });
+    let codex = Copy {
+        harness: "Codex",
+        dir: home.join(".agents/skills/brief"),
+        shown: "~/.agents/skills/brief".to_owned(),
+    };
+    claude.into_iter().chain([codex]).collect()
 }
 
 fn repo_copies(root: &Path) -> [Copy; 2] {
@@ -91,7 +95,7 @@ fn current_repo_copies() -> Option<[Copy; 2]> {
     Some(repo_copies(&root))
 }
 
-fn write_skill(copies: [Copy; 2]) -> Result<()> {
+fn write_skill(copies: impl IntoIterator<Item = Copy>) -> Result<()> {
     for copy in copies {
         let updated = FILES.iter().any(|(name, _)| copy.dir.join(name).exists());
         let failed = |_| {
@@ -124,7 +128,7 @@ fn differing(copies: impl IntoIterator<Item = Copy>) -> Vec<String> {
         .collect()
 }
 
-fn note_differing(copies: [Copy; 2], whose: &str, command: &str) {
+fn note_differing(copies: impl IntoIterator<Item = Copy>, whose: &str, command: &str) {
     let stale = differing(copies);
     if !stale.is_empty() {
         println!(
@@ -151,13 +155,15 @@ pub(crate) fn stale_skill_copies() -> (Vec<String>, Vec<String>) {
     (user, repo)
 }
 
-fn user_settings(home: &Path) -> Settings {
-    let (dir, shown) = claude_config(home);
-    Settings {
+// Every command that writes the user's level asks for these first, so a CLAUDE_CONFIG_DIR that can't
+// be used is refused before anything is written.
+fn user_settings(home: &Path) -> Result<Settings> {
+    let (dir, shown) = claude_config(home).ok_or_else(|| Error::new(RELATIVE_CONFIG_DIR))?;
+    Ok(Settings {
         file: dir.join("settings.json"),
         shown: format!("{shown}/settings.json"),
         command: "brief install --user",
-    }
+    })
 }
 
 fn repo_settings(root: &Path) -> Settings {
@@ -492,7 +498,7 @@ pub(crate) fn install(repo: bool, no_hooks: bool, remove: bool) -> Result<u8> {
         ("repo", target, hooks)
     } else {
         let home = config::require_home()?;
-        let target = user_settings(&home);
+        let target = user_settings(&home)?;
         if remove {
             log(
                 "install",
@@ -523,10 +529,12 @@ pub(crate) fn install(repo: bool, no_hooks: bool, remove: bool) -> Result<u8> {
 
 pub(crate) fn pair_install() -> Result<()> {
     let home = config::require_home()?;
-    let hooks = install_user(&home, &user_settings(&home), true).unwrap_or_else(|_| {
-        eprintln!("Warning: could not install the skill or the Claude Code hooks.");
-        "failed"
-    });
+    let hooks = user_settings(&home)
+        .and_then(|target| install_user(&home, &target, true))
+        .unwrap_or_else(|err| {
+            eprintln!("Warning: could not install the skill: {err}");
+            "failed"
+        });
     log(
         "install",
         &[("scope", "pair"), ("hooks", hooks), ("delay", set_delay())],

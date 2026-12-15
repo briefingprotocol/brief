@@ -6,6 +6,8 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 ### Changed
 
+- `brief install --user` (or with no flag, `--no-hooks` or `--remove-hooks`) refuses a `CLAUDE_CONFIG_DIR` that is not an absolute path, before writing anything, as a relative `HOME` is refused: it would make a folder in the directory a command runs in pass for Claude Code's own, and the user's settings and skill would be written there. `brief pair` still pairs, and says in a warning that it installed nothing. `brief install --repo` and `brief when` leave Claude Code's user copy of the skill out of what they compare. On Windows it needs a drive with its root or a share on a server, as a home does. An empty `CLAUDE_CONFIG_DIR` still means unset.
+- `brief pair`'s warning when it could not install the skill or the hooks says why, as the Node CLI's does.
 - References to the specification's files follow its new layout (`spec/wire.md`, `spec/protocol.md`, and `cli/README.md` for the CLI's command contract), in comments and documentation only. Nothing the CLI does, prints or writes changes.
 
 ## 0.1.2 - 2026-12-15
