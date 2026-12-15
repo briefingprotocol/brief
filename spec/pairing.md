@@ -26,7 +26,7 @@ The scanning phone fetches and checks the public key. After confirmation it seal
 | Offset | Length | Field |
 |---|---|---|
 | 0 | 1 | Link version: `0x01` |
-| 1 | 1 | Purpose: `0x01`, pair a computer, where the sealed message is an environment's credential. `0x02` is linking a device, with a layout of its own ([Linking a device by QR code](#linking-a-device-by-qr-code)), and `0x03` is an invite, which travels under a prefix of its own and is never drawn under this one ([The invite link](sharing.md#the-invite-link)); no other value is defined, and `0xF0` to `0xFF` never will be: they are kept for [extensions](README.md#extensions), and a link of such a purpose keeps version `0x01`, the prefix, canonical base64url and the 2,048-character cap, so that both scanners refuse it at step 3 (**purpose**), as any purpose they do not read. |
+| 1 | 1 | Purpose: `0x01`, pair a computer, where the sealed message is an environment's credential. `0x02` is linking a device, with a layout of its own ([Linking a device by QR code](#linking-a-device-by-qr-code)), and `0x03` is an invite, which travels under a prefix of its own and is never drawn under this one ([The invite link](sharing.md#invite-link)); no other value is defined, and `0xF0` to `0xFF` never will be: they are kept for [extensions](README.md#extensions), and a link of such a purpose keeps version `0x01`, the prefix, canonical base64url and the 2,048-character cap, so that both scanners refuse it at step 3 (**purpose**), as any purpose they do not read. |
 | 2 | 32 | SHA-256 of the labeled one-time public key (below) |
 | 34 | 16 | Code secret |
 | 50 | 2 | `s`: the server's length in bytes |

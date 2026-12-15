@@ -22,7 +22,7 @@ The **owner** is the inbox the environment posted the brief to. A **share** give
 | **Grant** | A share that verified: the owner's signed statement that one recipient may read the brief, with that recipient's question. |
 | **On the brief** | The owner, and each recipient of a grant the reader verified ([The saved grant](#the-saved-grant-and-who-is-on-the-brief)). A row the relay serves puts no one on a brief. |
 
-## Conventions
+## Conventions and refusals
 
 ### Notation
 
@@ -42,15 +42,15 @@ A reader runs each numbered procedure below in order and stops at the first step
 | `card` | [Cards](#cards) |
 | `share` | [Opening one's own share](#opening-ones-own-share) |
 | `peer share` | [Reading a share addressed to another](#reading-a-share-addressed-to-another) |
-| `card slip` | [The card slip](#the-card-slip) |
-| `signoff` | [The signoff](#the-signoff) |
-| `passed-on`, `passed-on writer` | [The passed-on record](#the-passed-on-record) |
-| `profile` | [The profile](#the-profile) |
-| `contact entry` | [The contact book](#the-contact-book) |
+| `card slip` | [The card slip](#card-slip-0x08) |
+| `signoff` | [The signoff](#signoff-0x07) |
+| `passed-on`, `passed-on writer` | [The passed-on record](#passed-on-0x09) |
+| `profile` | [The profile](#profile) |
+| `contact entry` | [The contact book](#contact-book-entry) |
 | `invite link` | [Reading an invite link](#reading-an-invite-link) |
-| `signed invite` | [The signed invite](#the-signed-invite) |
-| `pending invite` | [The pending invite](#the-pending-invite) |
-| `acceptance` | [The acceptance](#the-acceptance) |
+| `signed invite` | [The signed invite](#signed-invite) |
+| `pending invite` | [The pending invite](#pending-invite) |
+| `acceptance` | [The acceptance](#acceptance) |
 
 | Kind | Meaning |
 |---|---|
@@ -191,7 +191,7 @@ name      = H(statement)
 | `briefingprotocol/v1/sign/signoff` | K, F, the signer (32), B, C, I, G, A | The signoff's JSON |
 | `briefingprotocol/v1/sign/passed-on` | K, F, the signer (32), B, C, Q, A, S | The passed-on JSON |
 | `briefingprotocol/v1/sign/profile` | The profile's address (32) | The profile's JSON |
-| `briefingprotocol/v1/sign/invite` | The invite id (32), the inviter's address (32), the expiry (8), `H(L)` (32) ([The invite link](#the-invite-link)) | Empty |
+| `briefingprotocol/v1/sign/invite` | The invite id (32), the inviter's address (32), the expiry (8), `H(L)` (32) ([The invite link](#invite-link)) | Empty |
 | `briefingprotocol/v1/sign/acceptance` | The invite id (32), the inviter's address (32), the invitee's address (32) | Empty |
 
 A writer encodes its JSON once and carries those bytes. A reader verifies the bytes as carried, and never serialises a parsed object again to verify a signature, hash a content, compare two statements or resolve a reference. A second signature or encryption of an unchanged statement has the same name; sealing a share's keys again changes `E`, and so names another grant.
@@ -262,9 +262,9 @@ The owner's response is the ordinary answer's, converted: the same overall note,
 
 The answer sent, the time saved for it (below) and this encoding fix the statement's bytes, so two devices that sign the same owner's signoff sign the same statement.
 
-## The share
+## Share (0x06)
 
-One share is addressed to one inbox, and goes with one [card slip](#the-card-slip).
+One share is addressed to one inbox, and goes with one [card slip](#card-slip-0x08).
 
 ### Writing a share
 
@@ -321,7 +321,7 @@ How the owner's other devices check an outgoing share, and how anyone on the bri
 
 A removal stops new grants to the contact removed; it recalls none. The owner's earlier grants can still be verified, even for the first time after the removal, and replies they authorise count. A share verifies what the owner signed of the capsule: only its addressee can open it and test its keys. No card slip or profile is needed to verify a signoff.
 
-## The card slip
+## Card slip (0x08)
 
 The owner writes one slip with each share, holding that recipient's card, so that everyone on the brief can look up the recipient's name. A person asked looks up the owner's name with the card saved with its grant.
 
@@ -338,9 +338,9 @@ The additional data is `R[0:85]`. Opening a slip:
 1. The prefix checks, type `0x08` (`size`, `too short`, `unknown version`, `malformed`).
 2. The clear address is the recipient of a grant on the roster, verified under the owner's signer for these ids, whose `B`, `C` and `I` are the reader's own, and is not the owner's address (`authentication`). A slip for any other address is hidden.
 3. The AES part opens under the card slip key (`authentication`). The card inside names the clear address. For the reader's own address both halves equal its own card, and for an address whose card the reader accepted independently the card is that one (`authentication`).
-4. [Checking published keys](#checking-published-keys) for that address, with the grant's `toSigner` as the expected signer. Only then is the [profile](#the-profile) opened under the card's key, before the name is shown. A slip that does not verify leaves the name unknown. A slip is a hint for looking up a profile on this brief: it never edits a contact, admits a signer or changes a grant.
+4. [Checking published keys](#checking-published-keys) for that address, with the grant's `toSigner` as the expected signer. Only then is the [profile](#profile) opened under the card's key, before the name is shown. A slip that does not verify leaves the name unknown. A slip is a hint for looking up a profile on this brief: it never edits a contact, admits a signer or changes a grant.
 
-## The signoff
+## Signoff (0x07)
 
 `p` is the length of the signoff's JSON.
 
@@ -375,7 +375,7 @@ Also when a device reads its own inbox's signoff. The owner principal is the inb
 
 Within one listing, the same statement twice is one signoff, and two addresses with one signing principal count once. A reader keeps no names or conflicts from one read to the next. A signoff is shown or counted only once every step has passed.
 
-## The passed-on record
+## Passed-on (0x09)
 
 A device of the owner opens the ordinary cancellation, or the answer and the outcome that names it, as [Wire format](wire.md#records) says, and passes the kind and the text on, a `null` reason included. `S` commits to the whole ordinary outcome or cancellation record. For an outcome, `A` commits to the answer record whose hash the outcome names; for a cancellation, `A` is 32 zero bytes. The JSON's keys are in the order `kind`, `text`, encoded as the owner's signoff is, so that two devices passing the same source at the same `Q` sign the same statement. `p` is the length of the JSON.
 
@@ -403,9 +403,9 @@ The opening ends there for a person asked and for the owner alike. A reader show
 
 1. Fetch the stored head. If there is one, open it by steps 1 to 4 above, whose refusals are that procedure's.
 2. Open the current ordinary source, and for an outcome its answer; with one missing, the write is pending. The source record is held to its cap (`size`). If the head's `S` commits to this source, the write is done, with nothing signed. A head already there and a source or head that is a cancellation is `conflict`: a cancellation is written only where there is no head, and never replaced.
-3. `Q` is the head's plus one, or 1 with no head; past 4,294,967,295 is `unsupported`. A device signs one record at a time. If the record it saved carries this source at this `Q`, it sends those exact bytes; otherwise it signs and encrypts once. The write sends `H` of the exact ordinary source, and names either no head or `H` of the exact head it just fetched ([Sharing requests](#sharing-requests)). It saves the finished record and both of those before it sends, retries an uncertain write with them, and after a refusal starts again at step 1.
+3. `Q` is the head's plus one, or 1 with no head; past 4,294,967,295 is `unsupported`. A device signs one record at a time. If the record it saved carries this source at this `Q`, it sends those exact bytes; otherwise it signs and encrypts once. The write sends `H` of the exact ordinary source, and names either no head or `H` of the exact head it just fetched ([Relay checks and reach](#relay-checks-and-reach)). It saves the finished record and both of those before it sends, retries an uncertain write with them, and after a refusal starts again at step 1.
 
-## The profile
+## Profile
 
 One encrypted profile belongs to one address. `p` is the length of the profile's JSON.
 
@@ -428,7 +428,7 @@ The additional data is `R[0:33]`. The plaintext is the signature block at 0 and 
 
 A reader shows the profile the relay serves once it verifies. A profile vouches for a name; an inbox's signed invite vouches for the act of inviting, so a holder of a card can't make an invite that shows that name.
 
-## The contact book
+## Contact-book entry
 
 Each entry is private to the devices of the inbox that accepted the contact, and names one peer. `p` is the length of the entry's JSON.
 
@@ -460,7 +460,7 @@ The same for an active entry and a tombstone.
 2. The address is the peer asked for and not the reader's own (`authentication`). The writer tag verifies, in constant time, under the contacts writer key of the reader's root (`authentication`). Only then does the AES part open, under the device-only contacts key for V = 0 and the book key of version V otherwise (`authentication`). An entry whose writer tag fails is never decrypted, so a reader given a book key, who can't make the tag, can make no entry a device opens.
 3. The strict JSON rules, and `kind` and `source` are strings (`malformed`). If either names a kind or source this reader does not know, it keeps the whole encrypted entry byte for byte, refuses it as `unsupported`, hides it, and never shares from it, rewrites it or deletes it: not while syncing the book, removing the contact, or taking a new invite for the same address. A list that leaves an entry out never asks to delete it.
 4. For a person and a link: every field, the card's form included (`malformed`); the card's address is the clear address (`authentication`); V is 0 for `"removed"` and at least 1 for `"active"` (`malformed`). The entry is compared with the one this device holds for the address in this inbox's book at this relay: the last it verified on a read, or the relay confirmed stored under a conditional write. A write it has not seen confirmed never takes the held entry's place, and a write the relay reports stored takes it only if its generation is not lower, so a retried admission answered with success never replaces a newer tombstone; such a success confirms receipt only, and the device reads the book before it holds the entry. A lower generation is `stale` and changes nothing. Otherwise the entry becomes the held one if none is held, and an equal or higher generation replaces the held one, but only once the whole opening succeeds: a removed entry after this step, an active one after step 5. A refusal or a pending check at any step changes nothing.
-5. For an active entry, [Checking published keys](#checking-published-keys) for its address and signer (pending without the pair). Its signer is not the reader's own (`authentication`), and no other active entry this device holds has its signing principal (`conflict`): the entry held first stays usable until the person removes one. A removed entry can still confirm the signer of an owner's grant, also one first verified after the removal. A name is shown from the [profile](#the-profile), opened under the card's key.
+5. For an active entry, [Checking published keys](#checking-published-keys) for its address and signer (pending without the pair). Its signer is not the reader's own (`authentication`), and no other active entry this device holds has its signing principal (`conflict`): the entry held first stays usable until the person removes one. A removed entry can still confirm the signer of an owner's grant, also one first verified after the removal. A name is shown from the [profile](#profile), opened under the card's key.
 
 ### Writing and removing
 
@@ -470,13 +470,13 @@ Removing an active contact writes the same JSON with `state` set to `"removed"` 
 
 Every edit of a known entry keeps the fields it does not know. An active entry's `state` is written as the literal ASCII `"active"`, with no escape, and its generation in decimal digits, and its JSON is at most 3,997 bytes (`size`), so that its tombstone fits the 4,096-byte cap: `"removed"` is one byte longer, and the generation may gain a digit. An active entry's key version is 1 to 4,294,967,295 (`malformed`). A writer refuses an entry for its own address, and an active entry with its own signer (`malformed`). A removal that can't fit while keeping every field is refused (`size`), and one that can't keep an unknown field or raise the generation is refused (`unsupported`): the entry stays as it was and the removal is reported failed.
 
-A book write sends the encrypted entry as the whole body of `PUT /contacts/:address`, or the tombstone as that of `DELETE /contacts/:address`, under a conditional write on the exact entry it replaces or, for a new one, on there being none; a removal always replaces an entry. An inviter's admission sends its condition in its body ([Sharing requests](#sharing-requests)). A removal stores the tombstone and ends the connection in one request. After a lost race a device reads and opens the entry that won, and applies these rules to it before it writes again.
+A book write sends the encrypted entry as the whole body of `PUT /contacts/:address`, or the tombstone as that of `DELETE /contacts/:address`, under a conditional write on the exact entry it replaces or, for a new one, on there being none; a removal always replaces an entry. An inviter's admission sends its condition in its body ([Relay checks and reach](#relay-checks-and-reach)). A removal stores the tombstone and ends the connection in one request. After a lost race a device reads and opens the entry that won, and applies these rules to it before it writes again.
 
 ## Invites
 
 An inbox invites one person by a link it sends them over a channel of its own choosing. The link gives the invitee the inviter's card and an **invite secret**; the inviter files a signed invite and a pending invite with the relay; the invitee checks the invitation and leaves an **acceptance**, which connects the two inboxes for the rest of the invite's life; the inviter's device then opens the acceptance and **admits** the invitee, which makes the connection lasting and uses the invite, or **withdraws** the invite. An invite grants no access to any brief.
 
-### The invite link
+### Invite link
 
 | Offset | Length | Field |
 |---:|---:|---|
@@ -497,7 +497,7 @@ invite id = H("briefingprotocol/v1/invite/id" || invite secret)
 
 The **expiry** is eight bytes, an unsigned count of seconds since 1970-01-01T00:00:00Z without leap seconds. When it files an invite, the inviter takes its UTC time rounded down to the whole second and adds 604,800 seconds (seven days). A device or a relay holds an invite expired once its own clock reaches that second. A device compares the authenticated expiry with its own whole UTC second at every check, holding all 64 bits, so every value is an expiry and no two different ones compare equal. Acceptance and admission each happen before the expiry.
 
-### The signed invite
+### Signed invite
 
 | Offset | Length | Field |
 |---:|---:|---|
@@ -519,12 +519,12 @@ It is exactly 4,636 bytes. So the inviter vouches for the whole link, its origin
 2. The payload is at most 1,512 bytes (`size`), and its first byte is `0x01` (`unknown version`).
 3. It has a purpose byte (`too short`), which is `0x03` (`purpose`). Then it is at least 99 bytes (`too short`) and at most 198 (`malformed`).
 4. The origin is exactly the reader's own relay origin (`server`), and the inviter is not the reader's own address (`authentication`). The reader makes no request before these checks pass, and never goes to an origin a payload names.
-5. The reader computes the id, fetches the signed invite by it (`GET /invites/:id/signed`) and opens it by [its procedure](#the-signed-invite), whose refusals are its own. An expired invite is `stale`. It opens the inviter's [profile](#the-profile) with the link's card, and checks the expiry again against its clock (`stale`) before it shows the invitation and the inviter's name.
-6. On the person's confirmation it checks the expiry again (`stale`) and writes the [acceptance](#the-acceptance) for the id and the inviter's address. The relay may refuse an invite that is withdrawn, missing, expired or used, and a definite refusal makes no contact. An uncertain write is sent again with the same bytes while the invite lives. Once the relay confirms the write for this id and inviter, the reader saves the inviter's card by the rules of [Writing and removing](#writing-and-removing). An id or inviter other than the one written is `authentication`.
+5. The reader computes the id, fetches the signed invite by it (`GET /invites/:id/signed`) and opens it by [its procedure](#signed-invite), whose refusals are its own. An expired invite is `stale`. It opens the inviter's [profile](#profile) with the link's card, and checks the expiry again against its clock (`stale`) before it shows the invitation and the inviter's name.
+6. On the person's confirmation it checks the expiry again (`stale`) and writes the [acceptance](#acceptance) for the id and the inviter's address. The relay may refuse an invite that is withdrawn, missing, expired or used, and a definite refusal makes no contact. An uncertain write is sent again with the same bytes while the invite lives. Once the relay confirms the write for this id and inviter, the reader saves the inviter's card by the rules of [Writing and removing](#writing-and-removing). An id or inviter other than the one written is `authentication`.
 
 A genuine link can be passed on. Whoever holds it can accept it once.
 
-### The pending invite
+### Pending invite
 
 The inviting inbox files one encrypted record for each invite, so that any of its devices can recover the link and admit the invitee. A pending invite of version `0x01` is for an invite link of version `0x01` and purpose `0x03`.
 
@@ -549,7 +549,7 @@ The additional data is `R[0:73]`. The plaintext is the 32-byte secret and then t
 
 A device erases its copy of a secret once the relay reports the invite withdrawn, used or expired.
 
-### The acceptance
+### Acceptance
 
 The invitee checks the signed invite and the inviter's profile as [Reading an invite link](#reading-an-invite-link) says, signs the acceptance statement, and seals its own binary card and that block to the inviter's checked `X`. There is no JSON, and the invitee never gives the relay `L`.
 
@@ -567,15 +567,15 @@ The HPKE `info` is the 37 ASCII bytes `briefingprotocol/v1/invite/acceptance` an
 **Opening an acceptance**, on each device of the inviting inbox:
 
 1. The prefix checks (`size`, `too short`, `unknown version`).
-2. The id is the one asked for and the clear inviter is the reader's own address (`authentication`). The reader fetches the live [pending invite](#the-pending-invite) for this id and opens it by its procedure, whose refusals are its own, and uses its rebuilt `L` and the tag key of its secret.
+2. The id is the one asked for and the clear inviter is the reader's own address (`authentication`). The reader fetches the live [pending invite](#pending-invite) for this id and opens it by its procedure, whose refusals are its own, and uses its rebuilt `L` and the tag key of its secret.
 3. The outer tag verifies, in constant time (`authentication`). Only then does HPKE open under the reader's X-Wing private key, to exactly 7,284 bytes (`authentication`).
 4. The block's algorithm (`algorithm`). The card's address is not the inviter's and is the accepting address the relay recorded for this id (`authentication`). [Checking published keys](#checking-published-keys) for that address, and the block's `D` is the pair's (`authentication`).
-5. The acceptance statement verifies for the id and both addresses, in that order (`authentication`). The reader opens the invitee's [profile](#the-profile) under the card's key.
+5. The acceptance statement verifies for the id and both addresses, in that order (`authentication`). The reader opens the invitee's [profile](#profile) under the card's key.
 6. The admission, by the rules of [Writing and removing](#writing-and-removing) (`stale`, `conflict`, `unsupported`, or the entry's own refusals), with the expiry checked again just before (`stale`). It sends the entry under the book's condition; for a contact already active, the entry it holds, under its exact condition, encrypted again under the current key version if its own is older ([Key version](#key-version)). If the relay reports the invite used, the reader reads its book. A retry of an admission never restores a removed contact. No connection row alone allows a grant.
 
 If the relay reports the invite used when a device asks for its pending invite, the device reads its book too. A device missing something it needs for a live invite (its secret, origin, published keys or a usable profile) leaves a new admission pending and tries again within the invite's life. Once the pending invite has verified, a bad tag, seal, signature or binding refuses those bytes. A failure for lack of evidence never deletes anything.
 
-## Sharing requests
+## Relay checks and reach
 
 Requests of the [Relay API](relay.md), under its base path, with its errors, version header, rate limits and [Notifications](relay.md#notifications). Every one takes a phone token: an environment's token is `403 forbidden`, so **an environment has no reach of sharing at all**. A path holding a `%` is `404 not_found`, before the token is read: every id and address in these paths is of the hash form, which needs no escape, so each has one spelling. An id, address or brief id in a path that is not of its form is `404 not_found`. Records go in and out as raw bytes, `application/octet-stream`, served with `Cache-Control: no-store` and with nothing changed; a list gives each record as base64url in JSON. A body is held to its cap, `413 too_large` over it, and its other lengths are `422 invalid`.
 
@@ -678,6 +678,6 @@ None of this lets it read a content, forge a record or a name, or change bytes a
 
 **Between one person's devices.** If two of an inbox's devices sign a reply at once, the relay keeps the first. A retried removal can end a connection another device of the same inbox made in the meantime. The relay still takes a delayed acceptance sent before another device of the accepting inbox removed the inviter, and the inviter's admission makes it lasting; the accepting inbox's tombstone still blocks shares between the two, but the person sees the connection again until either side removes the other.
 
-## Test vectors
+## Worked examples
 
 [`vectors/sharing/`](../vectors/sharing) has every key, statement and record of this part worked out from the first entry's [crypto vectors](../vectors/crypto) and a second inbox, and records and requests that must be refused, each with its procedure, kind and step; [its README](../vectors/sharing/README.md) says how to test against them. The example signatures there come from fixed randomness so that they can be reproduced; an implementation signs with fresh randomness and verifies the examples' signatures, and never compares a signature it made with one of theirs.
