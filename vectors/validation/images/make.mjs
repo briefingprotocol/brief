@@ -1,5 +1,5 @@
 // Writes the image files beside it and cases.json, for what the app checks of a decrypted image
-// (spec/clients.md, "The image record"):
+// (spec/clients.md, "Checking an image"):
 //   node vectors/validation/images/make.mjs        (from the repo root)
 // No dependencies: every file is written byte by byte here (a PNG's pixels compressed by Node's zlib), never
 // by an image library, so it comes out the same on every run and each odd file is odd in exactly the way its

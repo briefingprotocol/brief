@@ -1,4 +1,4 @@
-//! Environment-side keys and byte formats from spec/format.md and spec/pairing.md.
+//! Environment-side keys and byte formats from spec/wire.md and spec/pairing.md.
 use std::fmt;
 
 use aes_gcm::{

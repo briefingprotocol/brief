@@ -100,7 +100,7 @@ export function keysFixture() {
   lowOrder.fill(0, 1276, 1308);
   return {
     about:
-      "Every derivation in spec/format.md and spec/pairing.md from one fixed root. Each key is HKDF-SHA256 of the key above it, " +
+      "Every derivation in spec/wire.md and spec/pairing.md from one fixed root. Each key is HKDF-SHA256 of the key above it, " +
       "with an empty salt, `info` as ASCII and 32 bytes out. Values are hex unless they are text. An implementation must reproduce all of it exactly.",
     root: hex(ROOT),
     inbox: {

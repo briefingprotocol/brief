@@ -1,4 +1,4 @@
-// End-to-end encryption as spec/format.md defines it (Keys, Ids, The credential, Records), and
+// End-to-end encryption as spec/wire.md defines it (Keys, Ids, The credential, Records), and
 // what an environment does with it. Pure functions: no files, no network, no clock. What only a
 // device can do (anything that needs the inbox root) is in crypto-device.ts, which the CLI never
 // imports, so the bundle carries no code that handles a root. `#crypto` is node:crypto, or in a

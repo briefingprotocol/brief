@@ -1,4 +1,4 @@
-// The device's side of spec/format.md's encryption: everything that needs the inbox root. The
+// The device's side of spec/wire.md's encryption: everything that needs the inbox root. The
 // iOS app is the real implementation of this side. This one exists for the test vectors
 // (scripts/crypto-vectors.ts), the tests, and scripts that act as a phone.
 // Nothing under src/main.ts imports it, so a root-handling function never ships in brief.mjs.

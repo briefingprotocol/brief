@@ -1,6 +1,6 @@
 # Encryption test vectors
 
-Worked values for [Encryption](../../spec/format.md#encryption) in the brief format and for [Pairing](../../spec/pairing.md): every key, the credential, a name tag, one record of each type, records that must be refused, and pairing a computer and linking a device by QR code. An implementation of either side is right when it passes everything here. The Node CLI's is tested in `node/test/crypto.test.ts`; the iOS app's is written from the spec's text and tested against these files.
+Worked values for [Encryption](../../spec/wire.md#encryption) in the wire format and for [Pairing](../../spec/pairing.md): every key, the credential, a name tag, one record of each type, records that must be refused, and pairing a computer and linking a device by QR code. An implementation of either side is right when it passes everything here. The Node CLI's is tested in `node/test/crypto.test.ts`; the iOS app's is written from the spec's text and tested against these files.
 
 All values are hex unless the field is plainly text (an id, a label, a credential, a name tag's `text`, a `plaintextText`). The root is public, so nothing made from it may ever hold a real brief.
 

@@ -51,6 +51,7 @@ The [native Rust CLI](rust-cli/README.md) also builds from source on Linux and m
 | Path | What it is |
 |---|---|
 | [`spec/`](spec) | The protocol's specification: the brief format and its encryption, the relay API, pairing, and what clients must do. |
+| [`cli/`](cli) | The `brief` CLI's command contract, which both CLIs implement. |
 | [`node/`](node) | The `brief` CLI, published to npm as [`@briefingprotocol/brief`](https://www.npmjs.com/package/@briefingprotocol/brief). |
 | [`rust/`](rust) | The Rust core, the crate `briefingprotocol`: HPKE with X-Wing, compiled to WebAssembly for the CLI. The module is committed in `rust/dist/` and rebuilt reproducibly in a pinned container. |
 | [`rust-cli/`](rust-cli) | The native `brief` CLI, built with the Rust HPKE core. |

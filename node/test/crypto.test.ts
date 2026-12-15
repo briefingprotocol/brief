@@ -1,4 +1,4 @@
-// The encryption of spec/format.md: src/crypto.ts (an environment's side) against
+// The encryption of spec/wire.md: src/crypto.ts (an environment's side) against
 // src/crypto-device.ts (a device's) and the committed vectors in
 // vectors/crypto, which the iOS implementation is tested against too.
 import { xwing } from "../src/xwing.ts";

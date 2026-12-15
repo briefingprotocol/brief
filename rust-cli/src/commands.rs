@@ -578,7 +578,7 @@ fn send(
     Ok(assemble_full(&id, &meta, &content, client.name.as_deref()))
 }
 
-/// How often a wait may poll by how long the brief has waited (spec/clients.md, `post --wait` and
+/// How often a wait may poll by how long the brief has waited (cli/README.md, `post --wait` and
 /// `wait`): up to this age, at most once in this long, in seconds; after the last, once a minute.
 /// Polling is most of a relay's requests.
 const SCHEDULE: [(u64, u64); 4] = [(60, 5), (180, 10), (600, 15), (1800, 30)];

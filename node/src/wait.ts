@@ -9,7 +9,7 @@ import { sleep } from "./sleep.ts";
 export const POLL_MS = Number(typeof process === "undefined" ? undefined : process.env.BRIEFING_ROOM_POLL_INTERVAL_MS) || 3000;
 const SCALE = POLL_MS / 3000;
 
-// How often a wait may poll by how long the brief has waited (spec/clients.md, `post --wait` and
+// How often a wait may poll by how long the brief has waited (cli/README.md, `post --wait` and
 // `wait`): up to this age, at most once in this long, in seconds. Polling is most of a relay's requests.
 const SCHEDULE: readonly (readonly [number, number])[] = [[60, 5], [180, 10], [600, 15], [1800, 30], [Infinity, 60]];
 
