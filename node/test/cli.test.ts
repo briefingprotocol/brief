@@ -4784,6 +4784,49 @@ describe("install: hooks", () => {
         "brief install --user updates their user's copy.",
     ]);
   });
+
+  test("a relative CLAUDE_CONFIG_DIR is never taken for the user's own: writing there is refused, reading leaves it out; empty is unset", async () => {
+    // Relative, it would name the checkout's .claude, where nothing of the user's may go.
+    const repo = gitRepo("checkout");
+    const env = { CLAUDE_CONFIG_DIR: ".claude" };
+    const refused = "brief: CLAUDE_CONFIG_DIR is not an absolute path. Set it to its absolute path, or unset it.\n";
+    for (const args of [["install"], ["install", "--user"], ["install", "--no-hooks"], ["install", "--remove-hooks"]]) {
+      const result = await run(args, { cwd: repo, env });
+      assert.deepEqual([result.code, result.stdout, result.stderr], [1, "", refused], args.join(" "));
+    }
+    assert.deepEqual(readdirSync(join(repo, ".claude")), []);
+    assert.equal(existsSync(join(home, ".agents")), false);
+    assert.equal(existsSync(configFile()), false);
+
+    // Pairing works, and its install is refused as a warning, as any failure of it is.
+    const paired = await run(["pair", "--token"], { cwd: repo, env, stdin: credential });
+    assert.equal(paired.code, 0, paired.stderr);
+    assert.match(paired.stderr, /^Warning: could not install the skill: CLAUDE_CONFIG_DIR is not an absolute path\. Set it to its absolute path, or unset it\.\n/m);
+    assert.deepEqual(readdirSync(join(repo, ".claude")), []);
+    assert.equal(existsSync(join(home, ".agents")), false);
+
+    // --repo never uses it, and with when reads the user's copies without Claude Code's.
+    const inRepo = await run(["install", "--repo"], { cwd: repo, env });
+    assert.equal(inRepo.code, 0, inRepo.stderr);
+    assertSkill(join(repo, ".claude", "skills", "brief"));
+    mkdirSync(join(home, ".agents", "skills", "brief"), { recursive: true });
+    writeFileSync(join(home, ".agents", "skills", "brief", "SKILL.md"), "an older skill");
+    writeFileSync(join(repo, ".claude", "skills", "brief", "SKILL.md"), "an older skill");
+    const when = await run(["when"], { cwd: repo, env });
+    assert.equal(when.code, 0, when.stdout);
+    assert.deepEqual(
+      when.stdout.split("\n").filter((line) => line.startsWith("The brief skill")),
+      [
+        "The brief skill in ~/.agents/skills/brief and this repository's .claude/skills/brief is not the one this brief CLI installs. " +
+          "Tell the user: one of them is out of date. brief install --user updates their user's copy, and brief install --repo the repository's, for them to commit.",
+      ],
+    );
+
+    const unset = await run(["install", "--user"], { cwd: repo, env: { CLAUDE_CONFIG_DIR: "" } });
+    assert.equal(unset.code, 0, unset.stderr);
+    assertSkill(join(home, ".claude", "skills", "brief"));
+    assert.deepEqual(JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8")), { hooks: ours });
+  });
 });
 
 describe("hook stop and hook prompt", () => {
