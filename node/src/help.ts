@@ -277,6 +277,7 @@ script), and says so; one already there is kept. With BRIEFING_TOKEN set it
 leaves the file alone.
 Running it again updates everything. If the settings file is not valid JSON,
 the skill is still written, the hooks are skipped with a note, and it exits 1.
+It refuses a CLAUDE_CONFIG_DIR that is not an absolute path.
 
 A BRIEFING.md at a repository's root is yours: the skill follows it where it
 differs from the skill's own, and install never touches it. A line in it that
