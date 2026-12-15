@@ -1,6 +1,6 @@
 # Decision protocol
 
-Part of [spec 1.0](README.md). What a response means and when a reader accepts it, how a brief is answered once or withdrawn, and what a client does with a brief of a newer spec version. The shapes these rules apply to are in [Brief format](format.md), and the records that carry them in [Wire format](wire.md).
+Part of [spec 1.0](README.md). What a response means, how a brief is answered once or withdrawn, and what a client does with a brief of a newer spec version. The shapes these rules apply to, and what a reader checks of a response, are in [Brief format](format.md), and the records that carry them in [Wire format](wire.md).
 
 ## Answering a brief
 
@@ -12,10 +12,7 @@ Part of [spec 1.0](README.md). What a response means and when a reader accepts i
 
 ## Reading a response
 
-- The answer's `note` is not empty (`""`) when any option it chooses has `requiresNote: true`.
-- An answer that chooses no option (`option` is `null`, or `options` is empty) and whose `note` is empty is a point [left to the overall note](#answering-a-brief), and is accepted only when the response's `note` is not empty. Any number of a response's answers may be so.
-
-That is all a reader asks of a note an answer needs, and of the overall note a left point needs: one of nothing but white space, such as U+0020 or U+FEFF alone, is accepted. A note's length is counted as it was sealed, white space at its ends included: 2,000 scalars is valid and 2,001 is invalid, whatever they are. A note is never refused for white space at its ends. Only the app, as it writes, trims a note and asks that a needed one, and the overall note a left point needs, [says something](format.md#text). The app always writes both `option` on a `one` point (`null` included) and `options` on a `many` point (empty included), so a reader refuses an answer missing the one its point needs.
+What a reader checks of a response, the notes these rules need included, is in [Response](format.md#response).
 
 ## Answered once, or cancelled
 
@@ -25,8 +22,6 @@ That is all a reader asks of a note an answer needs, and of the overall note a l
 ## A brief of a newer spec version
 
 What an agent-side client does with such a brief is in [Clients](clients.md#an-agent-side-client), "The brief record first" and "A brief of a newer spec version".
-
-A response to a brief of a newer spec version is never accepted, whatever it holds: no rule the reader knows says what it means, so it is not checked against that content and nothing of it is shown or printed.
 
 - **An app older than a brief** (its number is lower than the `spec` inside the brief) does not draw the brief's points and never sends an answer for it. It never looks for the brief's answer or outcome, in its own cache or from the server, since no rule it knows reads them. An answer sent anyway is refused with `426 upgrade_required`, judged by the number the CLI declared.
 

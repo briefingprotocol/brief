@@ -164,7 +164,7 @@ The plaintext of an answer record: the object under [The brief](../cli/README.md
 { "note": "", "points": [{ "id": "p1", "option": "o1", "note": "" }, { "id": "p2", "options": ["o1", "o3"], "note": "" }] }
 ```
 
-A response is read against the content of the brief it answers, which a reader that checks an answer always holds (the answer record names that brief record's hash, [The answer record](wire.md#the-answer-record)), and only when the reader speaks that content's `spec`. Against content of a spec version the reader speaks:
+A response is read against the content of the brief it answers, which a reader that checks an answer always holds (the answer record names that brief record's hash, [The answer record](wire.md#the-answer-record)), and only when the reader speaks that content's `spec`. A response to a brief of a newer spec version is never accepted, whatever it holds: no rule the reader knows says what it means, so it is not checked against that content and nothing of it is shown or printed. Against content of a spec version the reader speaks:
 
 - `note`: a string of 0 to 2,000 scalars.
 - `points`: an array with exactly one answer for each of the brief's points, in the brief's order: as many items as the brief has points, the first for its first point, and so on.
@@ -175,6 +175,10 @@ Each answer is an object, for the brief's point in the same position:
 - `note`: a string of 0 to 2,000 scalars.
 - On a point whose `select` is `"one"`: `option` is present, and is `null` or a string that is the `id` of one of the point's options, byte for byte; `options` is not present at all, not even as `null`. On a point with no options, `option` can only be `null`.
 - On a point whose `select` is `"many"`: `options` is present, and is an array of strings, each the `id` of one of the point's options, byte for byte, none twice, in the order the point lists those options; `option` is not present at all, not even as `null`.
+- The answer's `note` is not empty (`""`) when any option it chooses has `requiresNote: true`.
+- An answer that chooses no option (`option` is `null`, or `options` is empty) and whose `note` is empty is a point [left to the overall note](protocol.md#answering-a-brief), and is accepted only when the response's `note` is not empty. Any number of a response's answers may be so.
+
+That is all a reader asks of a note an answer needs, and of the overall note a left point needs: one of nothing but white space, such as U+0020 or U+FEFF alone, is accepted. A note's length is counted as it was sealed, white space at its ends included: 2,000 scalars is valid and 2,001 is invalid, whatever they are. A note is never refused for white space at its ends. Only the app, as it writes, trims a note and asks that a needed one, and the overall note a left point needs, [says something](format.md#text). The app always writes both `option` on a `one` point (`null` included) and `options` on a `many` point (empty included), so a reader refuses an answer missing the one its point needs.
 
 ### Outcome
 
