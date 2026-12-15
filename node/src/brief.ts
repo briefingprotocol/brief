@@ -1,4 +1,4 @@
-// The brief as cli/README.md's "The brief" defines it: put together from the server's
+// The brief as spec/format.md's "The brief" defines it: put together from the server's
 // metadata and the records the CLI opened. What --json prints, and the text agents read.
 import { CONTENT_SPEC } from "./crypto.ts";
 import { printable } from "./text.ts";

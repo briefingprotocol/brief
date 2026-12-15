@@ -65,7 +65,7 @@ To tell them what you did (optional): brief done br_8f3k2m9xq4tz5w7n1c6v "<what 
 
 Each option chosen is printed as its id in brackets, then its label: `[o2] Leave it for the follow-up list`. The id is the option's place on the point as posted (`o1` the first), so the agent can match it to what it wrote. A point that had no options prints only its note, with no Decision line, unless it was left to the overall note (below). A `many` point prints `Decision:` alone and then the options chosen, one a line in the brief's order after `   - `, each recommended one followed by ` (your recommendation)`, since a label may contain commas; with none chosen and a note it is `Decision: none of your options`. A `one` point's decision stays on its one line. A point [left to the overall note](../spec/protocol.md#answering-a-brief), whatever its options and none included, prints `Decision: left to your overall note` and no `Note:` line, since its note is empty: the `Overall note:` line, which a response with a left point always has, is the answer to it. Once a brief is done, the last line is the outcome the agent reported instead of the `brief done` hint.
 
-`--json` prints the brief object of [The brief](#the-brief) instead, put together from the metadata and the records the command opened: its `response` is the response as a reader reads it, the overall `note` and, under `points`, each answer's `id`, `option` or `options`, and `note`, with their sealed values, so a left point is its answer as sealed (`"option": null` or `"options": []`, with `"note": ""`). `list --json` prints the array of the briefs it lists, each without `response`, `outcome` and `cancelReason`, which `list` does not fetch.
+`--json` prints the brief object of [The brief](../spec/format.md#the-brief) instead, put together from the metadata and the records the command opened: its `response` is the response as a reader reads it, the overall `note` and, under `points`, each answer's `id`, `option` or `options`, and `note`, with their sealed values, so a left point is its answer as sealed (`"option": null` or `"options": []`, with `"note": ""`). `list --json` prints the array of the briefs it lists, each without `response`, `outcome` and `cancelReason`, which `list` does not fetch.
 
 ## What the specification leaves to the CLI
 
@@ -78,6 +78,7 @@ The CLI's own choices where a rule of the specification is kept by a writer or a
 - A point's `title` and every option `label` are one line, and the labels on one point differ ([Rules](../spec/format.md#rules)): `wait` prints titles and labels one to a line, so either would make the answer it prints ambiguous. Labels that differ only by case are different labels; the CLI refuses them in a brief file all the same ([Writing and reading](../spec/format.md#writing-and-reading)).
 - In a brief file `tagColor` ([Rules](../spec/format.md#rules)) is optional and is one of `gray`, `red`, `orange`, `yellow`, `green`, `blue`, or `null`; the CLI rejects any other value, and writes an omitted one as `null`.
 - The CLI reads an image's type and dimensions from the file itself with its image library, whatever the file's name says, and refuses any other file and one of more pixels ([Rules](../spec/format.md#rules)). `width` and `height` are the dimensions the library reports, swapped when it reports an EXIF orientation of 5 to 8.
+- `body` and `details` are written in the Markdown subset an answering client renders ([Markdown](../spec/format.md#markdown)).
 
 ### Pairing and the credential
 
@@ -85,64 +86,3 @@ The CLI's own choices where a rule of the specification is kept by a writer or a
 - The CLI refuses to pair by QR code with a server whose origin is longer than the link's 100 bytes, and `pair --token` has no such limit ([Pairing a computer by QR code](../spec/pairing.md#pairing-a-computer-by-qr-code)).
 - The name `pair` proposes in a pairing link is `--name`, or else the name saved by its last pairing by QR code (Configuration, above), or else the computer's host name up to its first `.` (so `Studio-MBP.local` proposes `studio-mbp`) ([Pairing a computer by QR code](../spec/pairing.md#pairing-a-computer-by-qr-code)).
 - The CLI's `environment` ([The environment's name](../spec/clients.md#the-environments-name)) is the name the computer saved when it was paired by QR code (the one in its pairing link, which the person confirmed on the phone; `name` in the config file, [Configuration](#commands)), and the field is absent, not empty, when it has none: paired by pasting, or configured by `BRIEFING_TOKEN`. Every brief a CLI can read is its own environment's, so that is the one name it needs.
-
-## The brief
-
-This is the brief as the CLI and the app hold it once they have fetched and decrypted its parts, and what `--json` prints. The server never has it in this form: it has the metadata ([API](../spec/relay.md)) and the records ([Records](../spec/wire.md#records)), and the comments say which part each field comes from.
-
-```jsonc
-{
-  "id": "br_8f3k2m9xq4tz5w7n1c6v",  // metadata; made by the CLI
-  "status": "waiting",              // metadata: waiting | answered | done | cancelled
-  "spec": 1,                        // content: the lowest spec version that can express this brief
-  "title": "Wall page: review findings and the new person page",   // content, as is everything down to points
-  "body": "Markdown. Why this brief exists and what happens after it is answered.",
-  "repo": "gallery-web",            // optional
-  "branch": "claude/wall-library",  // optional
-  "agent": "Claude Code",           // optional
-  "environment": "studio-mbp",      // the name of the environment that posted it: see Clients, "The environment's name"
-  "createdAt": "2026-11-26T21:00:00Z",   // metadata, as are the other timestamps
-  "answeredAt": null,
-  "pickedUpAt": null,
-  "doneAt": null,
-  "cancelledAt": null,
-  "cancelReason": null,             // the cancellation record's reason; may stay null
-  "points": [
-    {
-      "id": "p1",                   // p1, p2, ... by position, set by the CLI
-      "title": "People with no frame now get a page that lists their library",
-      "tag": "Medium · confirmed",  // optional short label, free text
-      "tagColor": "orange",         // optional: gray, red, orange, yellow, green or blue
-      "body": "Markdown context for this decision.",
-      "images": [
-        {
-          "id": "up_3n8v1c7w5k2d",  // the upload that holds the image record
-          "sha256": "9f2c…",        // SHA-256 of that image record, 64 lowercase hex characters
-          "type": "image/png",      // image/png, image/jpeg, image/webp or image/gif
-          "width": 1170,            // the stored size in pixels, after the orientation rule (Rules)
-          "height": 2532,
-          "bytes": 48213,           // the image file's size, before encryption
-          "caption": "After · phone"
-        }
-      ],
-      "select": "one",              // one (the default): choose one option; many: any number
-      "options": [
-        {
-          "id": "o1",               // o1, o2, ... by position, set by the CLI
-          "label": "Show the grid only to people with a frame",
-          "description": "Everyone else gets the same not-found page they had before.",
-          "recommended": true,
-          "requiresNote": false,    // true: choosing it needs a note on the point
-          "details": "Markdown: how the agent will carry this option out."
-        }
-      ]
-    }
-  ],
-  "response": null,                 // the answer record's plaintext
-  "outcome": null                   // the outcome record's text
-}
-```
-
-## Markdown
-
-`body` and `details` use a small subset, and the app renders nothing else: paragraphs, bold, italic, inline code, links, bullet and numbered lists, and fenced code blocks. A heading renders as a bold paragraph. Tables, inline images and HTML render as plain text. Images go in `images`, not in the markdown.
