@@ -665,6 +665,7 @@ A relay that breaks that trust can:
 
 - show any device an older profile, an older passed-on record, or neither;
 - show a removed contact's older active entry to a device that never saw the removal; if the person picks that contact, the removed person receives the keys of the new brief. A device that holds the tombstone refuses the older entry;
+- show a device that holds an [unsupported entry](#opening-ones-own-entry) for an address, one of a kind or source it does not know, an older entry of a kind it knows that it has not seen: with no entry held for the address, or one of a lower generation, that entry opens, the unsupported record is dropped, and the device shares with the address again;
 - within an invite's seven days, take an acceptance from anyone who holds the link after it was withdrawn or used and present it to any inviting device, or fill the one acceptance an invite takes with bytes nobody can use;
 - store a second reply from one person, or a second share to one person, and show different readers different ones;
 - serve a share made by a contact who holds the brief's keys: that contact appears as the owner, under their own name. It can also serve a share of a reader's own brief, which a device holding the brief as owner ignores;
