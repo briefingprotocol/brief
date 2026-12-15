@@ -33,10 +33,6 @@ export function logSession(id: string): void {
   sessionId = id;
 }
 
-export function logPath(): string {
-  return join(stateDir(), "brief.log");
-}
-
 // Credentials (bpk1_), server tokens (bpa_ for environments, bpp_ for phones) and URL
 // passwords, wherever they appear.
 function clean(value: string): string {
@@ -59,8 +55,11 @@ export function writeLogLine(event: string, fields: LogFields): void {
       .map(([key, value]) => ` ${key}=${format(value!)}`);
     const line = `${new Date().toISOString()} ${format(session)} ${process.pid} ${event}${pairs.join("")}\n`;
 
-    mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
-    const path = logPath();
+    // No state directory (a relative HOME): nothing is logged.
+    const dir = stateDir();
+    if (dir === undefined) return;
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const path = join(dir, "brief.log");
     // Not atomic: two processes rotating at once can lose the older file, which is acceptable for a log.
     if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > MAX_BYTES) renameSync(path, `${path}.1`);
     appendFileSync(path, line, { mode: 0o600 });

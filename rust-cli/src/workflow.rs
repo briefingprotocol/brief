@@ -20,7 +20,7 @@ use std::{
 pub(crate) use hooks::hook;
 pub(crate) use install::{install, pair_install, stale_skill_copies};
 pub(crate) use signals::Signals;
-pub(crate) use state::{answered, brief_out, log};
+pub(crate) use state::{answered, brief_out, create_private_dir, log, read_state_file, state_dir};
 
 use state::{agent_session, now, read_session, update_session};
 
@@ -43,25 +43,51 @@ pub(crate) struct Delay {
     pub invalid: Option<&'static str>,
 }
 
-fn parse_delay(value: &Value) -> Option<u64> {
-    let limit = MAX_DELAY as f64;
+/// What one setting takes: the units a number may end in (of s, m, h and d), at most how many
+/// digits it has, and the most seconds.
+pub(crate) struct DurationForms {
+    pub units: &'static str,
+    pub digits: usize,
+    pub max: u64,
+}
+
+// The delay takes what it always has: up to four digits, seconds or minutes.
+const DELAY: DurationForms = DurationForms {
+    units: "sm",
+    digits: 4,
+    max: MAX_DELAY,
+};
+
+/// A length of time in seconds, from a variable's text or the config file's string or number:
+/// whole seconds (90), or a number with one of `forms.units` (90s, 5m, 12h, 7d). The delay and the
+/// update check's interval (update.rs) are both read with it, each with its own forms, as in the
+/// Node CLI.
+pub(crate) fn parse_duration(value: &Value, forms: &DurationForms) -> Option<u64> {
     if let Some(seconds) = value.as_f64() {
-        return (seconds >= 0.0 && seconds <= limit && seconds.fract() == 0.0)
+        return (seconds >= 0.0 && seconds <= forms.max as f64 && seconds.fract() == 0.0)
             .then_some(seconds as u64);
     }
-    let mut text = value.as_str()?;
-    let mut scale = 1;
-    if let Some(number) = text.strip_suffix('m') {
-        scale = 60;
-        text = number;
-    } else if let Some(number) = text.strip_suffix('s') {
-        text = number;
-    }
-    if !(1..=4).contains(&text.len()) || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+    let text = value.as_str()?;
+    let (number, scale) = match text.strip_suffix(|unit: char| forms.units.contains(unit)) {
+        Some(number) => match text.as_bytes()[number.len()] {
+            b's' => (number, 1),
+            b'm' => (number, 60),
+            b'h' => (number, 60 * 60),
+            _ => (number, 24 * 60 * 60),
+        },
+        None => (text, 1),
+    };
+    if !(1..=forms.digits).contains(&number.len())
+        || !number.bytes().all(|byte| byte.is_ascii_digit())
+    {
         return None;
     }
-    let seconds = text.parse::<u64>().ok()? * scale;
-    (seconds <= MAX_DELAY).then_some(seconds)
+    let seconds = number.parse::<u64>().ok()? * scale;
+    (seconds <= forms.max).then_some(seconds)
+}
+
+fn parse_delay(value: &Value) -> Option<u64> {
+    parse_duration(value, &DELAY)
 }
 
 pub(crate) fn configured_delay() -> Delay {
@@ -69,7 +95,7 @@ pub(crate) fn configured_delay() -> Delay {
         .ok()
         .filter(|text| !text.is_empty())
         .map(|text| (Value::String(text), "variable"))
-        .or_else(|| config::saved_delay().map(|value| (value, "config")));
+        .or_else(|| config::saved_setting("delay").map(|value| (value, "config")));
     if let Some((value, source)) = setting {
         if let Some(seconds) = parse_delay(&value) {
             return Delay {
@@ -252,6 +278,16 @@ mod tests {
         assert_eq!(parse_delay(&json!("61m")), None);
         assert_eq!(parse_delay(&json!("5m\n")), None);
         assert_eq!(parse_delay(&json!(2.5)), None);
+        assert_eq!(parse_delay(&json!("1h")), None);
+        assert_eq!(parse_delay(&json!("00000")), None);
+        let any = DurationForms {
+            units: "smhd",
+            digits: 8,
+            max: u64::MAX,
+        };
+        assert_eq!(parse_duration(&json!("7d"), &any), Some(604_800));
+        assert_eq!(parse_duration(&json!("12h"), &any), Some(43_200));
+        assert_eq!(parse_duration(&json!("d"), &any), None);
         assert!(!opt_out_text("Text\n~~~ md\nBRIEF: OFF\n~~~\n"));
         assert!(opt_out_text("Text\r\n BrIeF:\t OfF \r\n"));
     }

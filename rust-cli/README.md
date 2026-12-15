@@ -15,6 +15,8 @@ Or from a clone, in this directory: `cargo install --locked --path .`
 
 Run `brief pair` in your terminal to scan a code or paste a credential from the app. In a cloud environment, set `BRIEFING_TOKEN` to the environment credential. The remaining commands and configuration are described in `brief --help` and `brief <command> --help`. Set `BRIEFING_API_URL` when working with a development relay. The native CLI is versioned on its own, so `brief --version` prints its version, not the Node CLI's. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
+`brief` never updates itself. Once a day at most, `brief when` and `brief --version` read crates.io's index in the background (never the Briefing Room server) for a newer release of `briefingprotocol-cli`. Once there is one, `brief when` tells the agent to let you know, not to update it itself, once a day at most (at once for an even newer one), and `brief --version` says so on stderr every time. It names `cargo install --locked briefingprotocol-cli`, or however you installed it. Then `brief install --user` updates your copy of the skill if it changed. There is no check where `BRIEFING_TOKEN` is set. Set `"updateCheck"` in `~/.config/briefingroom/config.json`, or `BRIEFING_UPDATE_CHECK` over it, to change how often: whole seconds, or a number with `s`, `m`, `h` or `d` (`12h`, `7d`), from 1 hour up to 365 days, or `off` (or `0`). The Node CLI's [node/docs/harness.md](../node/docs/harness.md), "A newer version", has the details, which this CLI shares.
+
 ## Verify
 
 From this directory:

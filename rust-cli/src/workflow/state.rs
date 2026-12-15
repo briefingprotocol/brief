@@ -1,11 +1,11 @@
 use crate::config;
 use regex::Regex;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use sha2::{Digest, Sha256};
 use std::{
     cell::RefCell,
     env, fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     process,
     sync::LazyLock,
@@ -17,31 +17,48 @@ use time::{OffsetDateTime, macros::format_description};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
+// A record is read as the Node CLI reads one (node/docs/harness.md): a field that is there holds its
+// own kind of value or the whole record is empty, so null is not taken for a missing field, a time is
+// at most 2^53 - 1, the most the Node CLI holds exactly, and serde takes no 5.0 for a whole number.
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(super) struct Session {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hooks_active: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time")]
     pub prompt_at: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub wait_pid: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub wait_token: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time")]
     pub wait_started_at: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time")]
     pub wait_until: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub delay_pid: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time")]
     pub waiting_since: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time")]
     pub woke_at: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "time")]
     pub brief_out_at: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub brief_pid: Option<u32>,
+}
+
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    field: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(field).map(Some)
+}
+
+fn time<'de, D: Deserializer<'de>>(field: D) -> Result<Option<u64>, D::Error> {
+    const MAX_TIME: u64 = (1 << 53) - 1;
+    match u64::deserialize(field)? {
+        time if time <= MAX_TIME => Ok(Some(time)),
+        _ => Err(D::Error::custom("a time past 2^53 - 1")),
+    }
 }
 
 impl Session {
@@ -63,10 +80,10 @@ fn timestamp(time: SystemTime) -> u64 {
         .as_millis() as u64
 }
 
-fn state_dir() -> Option<PathBuf> {
+pub(crate) fn state_dir() -> Option<PathBuf> {
     let base = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
+        .filter(|path| config::fully_qualified(path))
         .or_else(|| config::home().map(|home| home.join(".local/state")))?;
     Some(base.join("briefingroom"))
 }
@@ -88,7 +105,7 @@ fn session_path(id: &str) -> Option<PathBuf> {
         .map(|dir| dir.join(format!("{id}.json")))
 }
 
-pub(super) fn create_private_dir(path: &Path) -> io::Result<()> {
+pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -96,9 +113,30 @@ pub(super) fn create_private_dir(path: &Path) -> io::Result<()> {
     builder.create(path)
 }
 
+// The state files are a few dozen bytes: a bigger one is none that brief wrote.
+const MAX_STATE_FILE: u64 = 4 * 1024;
+
+/// One of the state files (the update check's, the notice's, a session record), or None unless a
+/// regular file of at most 4 KiB is there, as when none is. It is opened without blocking and
+/// checked once open, so a FIFO put at its name can't stall the command, and nothing can be swapped
+/// in between a check and the open. Windows has no FIFOs.
+pub(crate) fn read_state_file(path: &Path) -> Option<Vec<u8>> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NONBLOCK);
+    let file = options.open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_STATE_FILE + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= MAX_STATE_FILE).then_some(bytes)
+}
+
 pub(super) fn read_session(id: &str) -> Session {
     session_path(id)
-        .and_then(|path| fs::read(path).ok())
+        .and_then(|path| read_state_file(&path))
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }

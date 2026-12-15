@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { CliError } from "./errors.ts";
 import { log } from "./log.ts";
 import { readConfigFile, saveConfig, tokenVariable } from "./config.ts";
+import { homeDir, requireHome } from "./local-files.ts";
 import { DEFAULT_DELAY_SECONDS, MAX_DELAY_SECONDS, delaySetting, inWords, parseDelay } from "./delay.ts";
 import { LIMIT_FLAG } from "./hook.ts";
 import { repositoryRootOf } from "./repo.ts";
@@ -27,16 +27,22 @@ interface SkillCopy {
 // Where each harness reads the user's skills. Claude Code reads them from $CLAUDE_CONFIG_DIR when
 // it is set, as it does its settings; Codex (per the Agent Skills spec) from ~/.agents. Both read
 // the same files: they need only `name` and `description` in SKILL.md's frontmatter.
-function userCopies(): SkillCopy[] {
+function userCopies(home: string): SkillCopy[] {
   const configDir = process.env.CLAUDE_CONFIG_DIR;
   const claude = configDir
     ? { dir: join(configDir, "skills", "brief"), shown: join(configDir, "skills", "brief") }
-    : { dir: join(homedir(), ".claude", "skills", "brief"), shown: join("~", ".claude", "skills", "brief") };
+    : { dir: join(home, ".claude", "skills", "brief"), shown: join("~", ".claude", "skills", "brief") };
   const codex = join(".agents", "skills", "brief");
   return [
     { harness: "Claude Code", ...claude },
-    { harness: "Codex", dir: join(homedir(), codex), shown: join("~", codex) },
+    { harness: "Codex", dir: join(home, codex), shown: join("~", codex) },
   ];
+}
+
+// The user's copies where there is a home directory to find them in (local-files.ts), else none.
+function userCopiesIfHome(): SkillCopy[] {
+  const home = homeDir();
+  return home === undefined ? [] : userCopies(home);
 }
 
 // Where each harness reads a repository's skills, relative to its root.
@@ -98,7 +104,7 @@ function noteDiffering(copies: SkillCopy[], whose: string, command: string): voi
 export function staleSkillCopies(): { user: string[]; repo: string[] } {
   try {
     return {
-      user: differing(userCopies()).map(({ shown }) => shown),
+      user: differing(userCopiesIfHome()).map(({ shown }) => shown),
       repo: tokenVariable() === undefined ? differing(currentRepositoryCopies()).map(({ shown }) => `this repository's ${shown}`) : [],
     };
   } catch {
@@ -140,11 +146,11 @@ function repositorySettings(root: string): SettingsFile {
 }
 
 // Claude Code reads user settings from $CLAUDE_CONFIG_DIR when it is set.
-function userSettings(): SettingsFile {
+function userSettings(home: string): SettingsFile {
   const configDir = process.env.CLAUDE_CONFIG_DIR;
   const install = "brief install --user";
   if (configDir) return { file: join(configDir, "settings.json"), shown: join(configDir, "settings.json"), install };
-  return { file: join(homedir(), ".claude", "settings.json"), shown: join("~", ".claude", "settings.json"), install };
+  return { file: join(home, ".claude", "settings.json"), shown: join("~", ".claude", "settings.json"), install };
 }
 
 // Reads Claude Code's settings and checks they can take the hooks. Undefined
@@ -343,12 +349,15 @@ function repositoryRoot(): string | "none" | "home" {
       return path;
     }
   };
-  return real(root) === real(homedir()) ? "home" : root;
+  const home = homeDir();
+  return home !== undefined && real(root) === real(home) ? "home" : root;
 }
 
 // brief install --repo: into the current repository, for a team to commit, or for cloud sessions
 // that start from it.
 export function installInRepository(options: InstallOptions = {}): void {
+  // Without a home directory (a relative HOME) there is no telling whether this repository is it.
+  requireHome();
   const root = repositoryRoot();
   if (root === "none" || root === "home") {
     throw new CliError(
@@ -364,7 +373,7 @@ export function installInRepository(options: InstallOptions = {}): void {
     return;
   }
   writeSkill(repositoryCopies(root));
-  noteDiffering(userCopies(), "Your user's", "brief install --user");
+  noteDiffering(userCopiesIfHome(), "Your user's", "brief install --user");
   const hooks = options.hooks === false ? "none" : installHooks(target);
   log("install", { scope: "repo", hooks, delay: setDelaySafely() });
   console.log(
@@ -379,21 +388,23 @@ export function installInRepository(options: InstallOptions = {}): void {
 
 // The user-level install, brief install's and pair's: the skill for the user and the hooks in the
 // user's Claude Code settings. Nothing in the repository it is run in is written.
-function installUserLevel(target: SettingsFile, hooks: boolean): HooksOutcome {
-  writeSkill(userCopies());
+function installUserLevel(home: string, target: SettingsFile, hooks: boolean): HooksOutcome {
+  writeSkill(userCopies(home));
   noteDiffering(currentRepositoryCopies(), "This repository's", "brief install --repo");
   return hooks ? installHooks(target) : "none";
 }
 
 // brief install --user, or with no flag: for every agent this user runs on this computer, in any
-// directory.
+// directory. Refused, as the native CLI refuses it, without a home directory (a relative HOME), which
+// could be the directory it runs in.
 export function installForUser(options: InstallOptions = {}): void {
-  const target = userSettings();
+  const home = requireHome();
+  const target = userSettings(home);
   if (options.removeHooks) {
     log("install", { scope: "user", hooks: removeHooks(target) });
     return;
   }
-  const hooks = installUserLevel(target, options.hooks !== false);
+  const hooks = installUserLevel(home, target, options.hooks !== false);
   log("install", { scope: "user", hooks, delay: setDelaySafely() });
   if (hooks === "skipped-broken-settings") process.exitCode = 1;
   else if (hooks !== "none") console.log(hooksNote(target));
@@ -404,7 +415,8 @@ export function installForUser(options: InstallOptions = {}): void {
 export function installForPairing(): void {
   let hooks: HooksOutcome | "failed";
   try {
-    hooks = installUserLevel(userSettings(), true);
+    const home = requireHome();
+    hooks = installUserLevel(home, userSettings(home), true);
   } catch (err) {
     hooks = "failed";
     console.error(`Warning: could not install the skill: ${(err as Error).message}`);

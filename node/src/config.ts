@@ -1,9 +1,8 @@
-import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CryptoError, parseCredential, type Credential } from "./crypto.ts";
 import { CliError } from "./errors.ts";
+import { homeDir, requireHome, writePrivately } from "./local-files.ts";
 import { isSavedName } from "./pair-name.ts";
 import { DEFAULT_API_URL, TOKEN_VARIABLE, type ApiAddress } from "./server.ts";
 
@@ -21,6 +20,9 @@ export interface ConfigFile {
   // How long the user has to reply in the session before a brief goes (src/delay.ts). Written by
   // `brief install` when there is none, kept by `brief pair`, and never what makes a computer set up.
   delay?: unknown;
+  // How often to check for a newer brief and say so (src/update.ts). Only the person writes it;
+  // `brief pair` keeps it.
+  updateCheck?: unknown;
 }
 
 // Something shaped like a credential (whole, or cut off well into it) or the environment's server
@@ -37,9 +39,12 @@ export function secretIn(text: string): "credential" | "phone token" | undefined
   return undefined;
 }
 
-// homedir() follows $HOME, which is how tests keep away from the real config.
+// The home directory follows $HOME, which is how tests keep away from the real config. One that
+// isn't fully qualified is refused, as the native CLI refuses it (local-files.ts): it could be the
+// directory a command runs in, whose file could give the credential, the server and the settings.
+/** The config file's path. Throws where HOME is relative. */
 export function configPath(): string {
-  return join(homedir(), ".config", "briefingroom", "config.json");
+  return join(requireHome(), ".config", "briefingroom", "config.json");
 }
 
 // An empty variable counts as unset, so `BRIEFING_API_URL= brief ...` falls back.
@@ -66,18 +71,12 @@ export function readConfigFile(): ConfigFile | "corrupt" | "unreadable" {
   }
 }
 
-// The file holds the credential, so it is never readable by anyone else, not even for a moment: a
-// new file is created at 600 beside it and renamed over the old one, whatever mode that had.
+// The file holds the credential, so it is never readable by anyone else, not even for a moment
+// (writePrivately), whatever mode the old one had.
 export function saveConfig(config: ConfigFile): void {
   const path = configPath();
   mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
-  const temporary = `${path}.${randomBytes(6).toString("hex")}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify(config, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-    renameSync(temporary, path);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+  writePrivately(path, JSON.stringify(config, null, 2) + "\n");
 }
 
 export function tokenVariable(): string | undefined {
@@ -98,15 +97,16 @@ export interface Connection {
 // before it reads the credential, so they agree on what "set up" means.
 export function setUpLocally(): boolean {
   if (tokenVariable() !== undefined) return true;
+  if (homeDir() === undefined) return false;
   const file = readConfigFile();
   return typeof file === "object" && savedCredential(file) !== undefined;
 }
 
-/** The config file's `delay`, unchecked: undefined where BRIEFING_TOKEN is set, the file is broken or has none. */
-export function savedDelay(): unknown {
-  if (tokenVariable() !== undefined) return undefined;
+/** One of the config file's settings, unchecked: undefined where BRIEFING_TOKEN is set, the file is broken or has none. */
+export function savedSetting(name: "delay" | "updateCheck"): unknown {
+  if (tokenVariable() !== undefined || homeDir() === undefined) return undefined;
   const file = readConfigFile();
-  return typeof file === "object" ? file.delay : undefined;
+  return typeof file === "object" ? file[name] : undefined;
 }
 
 // Any string counts, unparsed and unchecked: an empty or broken one is a credential that can't be
@@ -162,6 +162,7 @@ export function connection(): Connection {
  * pairing could have saved, has none: pairing again is what rewrites it.
  */
 export function savedName(): string | undefined {
+  if (homeDir() === undefined) return undefined;
   const file = readConfigFile();
   return typeof file === "object" && isSavedName(file.name) ? file.name : undefined;
 }

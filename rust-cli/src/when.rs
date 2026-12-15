@@ -2,6 +2,7 @@ use crate::{
     commands::authed_client,
     config,
     error::Result,
+    update,
     workflow::{
         OPT_OUT, configured_delay, hook_sleep_limit, hooks_active, in_words, log, opted_out,
         stale_skill_copies,
@@ -81,6 +82,11 @@ pub(crate) fn run() -> Result<u8> {
     if let Some(invalid) = setting.invalid {
         fields.push(("invalid", invalid));
     }
+    let update = update::interval();
+    let update_invalid = update.invalid.map(|source| format!("invalid-{source}"));
+    if let Some(invalid) = &update_invalid {
+        fields.push(("update", invalid));
+    }
     log("when usable", &fields);
     println!("Briefing Room can be used here: it is set up and the server answered.");
     if seconds == 0 {
@@ -129,5 +135,17 @@ pub(crate) fn run() -> Result<u8> {
             "The brief skill in {copies} is not the one this brief CLI installs. Tell the user: one of them is out of date. {fix}"
         );
     }
+    if let Some(problem) = update.problem {
+        println!("{problem}");
+    }
+    // From the last check, an interval old at most; this one's answer is for a later session.
+    if let Some(latest) = update::to_announce() {
+        println!(
+            "A newer brief CLI is out: {latest} (this one is {}). Don't update it yourself: tell the user, who can update it with {}, or however they installed it.",
+            env!("CARGO_PKG_VERSION"),
+            update::UPDATE_COMMAND
+        );
+    }
+    update::start_check();
     Ok(0)
 }

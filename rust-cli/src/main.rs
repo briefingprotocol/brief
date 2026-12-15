@@ -38,6 +38,7 @@ mod plaintext;
 mod presentation;
 mod refusal;
 mod strict_json;
+mod update;
 mod welcome;
 mod when;
 mod workflow;
@@ -129,7 +130,16 @@ fn run(argv: &[String]) -> Result<u8> {
                 Some(commit) => println!("{version} ({commit})"),
                 None => println!("{version}"),
             }
+            // On stderr, so stdout stays the version alone for whatever reads it.
+            if let Some(latest) = update::available() {
+                eprintln!(
+                    "brief: A newer version, {latest}, is out. If you are an agent, don't update it yourself: tell the user, who can update it with {}, or however they installed it.",
+                    update::UPDATE_COMMAND
+                );
+            }
+            update::start_check();
         }
+        update::CHECK_COMMAND => return Ok(update::check(args.first().map(String::as_str))),
         "help" => println!(
             "{}",
             help::for_command(args.first().map(String::as_str).unwrap_or_default())
