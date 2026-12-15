@@ -56,8 +56,6 @@ The spec version and the revision are not the only versions. A credential's pref
 | **Outcome** | An optional short text the agent attaches after acting on the response. |
 | **Record** | The encrypted form in which a brief, an image, a response, an outcome or a cancellation is stored and sent. The record that holds a response is the **answer record**. |
 
-A brief's `status` is `waiting` (no answer yet), `answered` (answer sent, not yet read by an agent), `done` (an agent has read the answer) or `cancelled` (the agent withdrew it before it was answered, for instance because the person answered in the session instead). A brief becomes `done` the first time the environment that posted it fetches its answer record: `pickedUpAt` and `doneAt` are both set at that moment, so nothing is left hanging if the agent never reports back. An outcome is optional and can be attached afterwards; it does not change the status. Status and timestamps are kept by the server and are its word: no key vouches for them.
-
 ## Test vectors
 
 The test vectors for everything under [Encryption](format.md#encryption) are in [`vectors/crypto/`](../vectors/crypto). The cases for what a reader checks of a decrypted plaintext ([Plaintexts](format.md#plaintexts)) are in [`vectors/validation/`](../vectors/validation): plaintexts as exact bytes, each with the verdict every reader gives. [`vectors/briefs/`](../vectors/briefs) holds worked examples: `new-brief.json` is a brief as an agent writes it, and `brief-waiting.json`, `brief-done.json` and `brief-many.json` are briefs in the shape [The brief](format.md#the-brief) gives.
