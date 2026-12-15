@@ -16,6 +16,7 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 - Updated the locked `serde`, `serde_core` and `serde_derive` from 1.0.229, which crates.io has yanked, to 1.0.230.
 - On Windows a home or `XDG_STATE_HOME` needs a drive with its root (`C:\`) or a share on a server (`\\server\share`, either slash), as in the Node CLI: a server alone, `.`, `..` or `?` as a server or share, and every `\\?\` and `\\.\` path are refused.
 - The session records, and the update check's files, are read only when a regular file of at most 4 KiB is at their name, so a FIFO put there no longer stalls a command; and a session record with `null` in a field, or a time past 2⁵³−1, is read as empty, as the Node CLI reads it.
+- The crate's description on crates.io leads with the project's tagline: "The human decision layer for autonomous agents: the Briefing Protocol's native command-line client".
 
 ## 0.1.1 - 2026-12-06
 
