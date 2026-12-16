@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { stateDir } from "./state.ts";
+import { agentSession, stateDir } from "./state.ts";
 import { truncate } from "./text.ts";
 
 // A local log of what the CLI decided and did, so "why didn't that brief reach
@@ -26,7 +26,7 @@ const MAX_BYTES = 1024 * 1024;
 const MAX_VALUE = 300;
 
 // The hooks learn the session from their input; other commands from the variable
-// Claude Code sets for the commands its Bash tool runs.
+// the harness sets for the commands its shell tool runs.
 let sessionId: string | undefined;
 
 export function logSession(id: string): void {
@@ -49,7 +49,7 @@ function format(value: string | number | boolean): string {
 
 export function writeLogLine(event: string, fields: LogFields): void {
   try {
-    const session = truncate(sessionId || process.env.CLAUDE_CODE_SESSION_ID || "-", 8);
+    const session = truncate(sessionId || agentSession() || "-", 8);
     const pairs = Object.entries(fields)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => ` ${key}=${format(value!)}`);

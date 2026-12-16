@@ -3,8 +3,9 @@ import { mkdirSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync
 import { join } from "node:path";
 import { runChild } from "./child.ts";
 import { fullyQualified, homeDir, readStateFile, writePrivately } from "./local-files.ts";
+export { agentSession } from "./harnesses/index.ts";
 
-// One small record per Claude Code session, shared by the hooks and
+// One small record per agent session, shared by the hooks and
 // `brief delay`. It lives under the user's state directory, never in a
 // repository, and every reader treats a missing or broken record as empty.
 export interface SessionRecord {
@@ -78,7 +79,7 @@ function sessionsDir(): string | undefined {
 
 function recordPath(sessionId: string): string | undefined {
   const dir = sessionsDir();
-  // Session ids come from Claude Code; anything that isn't a plain id is ignored.
+  // Session ids come from the harness; anything that isn't a plain id is ignored.
   return dir !== undefined && /^[A-Za-z0-9_-]{1,128}$/.test(sessionId) ? join(dir, `${sessionId}.json`) : undefined;
 }
 
@@ -145,12 +146,6 @@ export function forgetWait(record: SessionRecord): void {
   delete record.waitToken;
   delete record.waitStartedAt;
   delete record.waitUntil;
-}
-
-// The session a command run by the agent belongs to, from the variable its
-// harness sets for the commands it runs; undefined outside one.
-export function agentSession(): string | undefined {
-  return process.env.CLAUDE_CODE_SESSION_ID || undefined;
 }
 
 // brief post and brief wait: a brief is out in this session, so a pending

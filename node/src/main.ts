@@ -5,7 +5,7 @@ import { connection, secretIn } from "./config.ts";
 import { isBriefId } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
 import { COMMAND_HELP, MAIN_HELP } from "./help.ts";
-import { LIMIT_FLAG, promptHook, stopHook } from "./hook.ts";
+import { promptHook, stopHook } from "./hook.ts";
 import { installForUser, installInRepository } from "./install.ts";
 import { log, logTo } from "./log.ts";
 import { writeLogLine } from "./log-file.ts";
@@ -264,11 +264,11 @@ const commands: Record<string, Command> = {
   },
 
   hook: {
-    options: { [LIMIT_FLAG]: { type: "string" } },
+    options: { limit: { type: "string" } },
     positionals: [1, 1],
     async run([event], flags) {
       // A limit it can't read counts as none: the shorter limit of an earlier entry.
-      const given = flags[LIMIT_FLAG];
+      const given = flags.limit;
       const limit = typeof given === "string" && /^[0-9]{1,6}$/.test(given) ? Number(given) : undefined;
       if (event === "prompt") promptHook();
       else if (event === "stop") process.exitCode = await stopHook(limit);

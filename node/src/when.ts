@@ -1,7 +1,8 @@
 import type { Api } from "./api.ts";
 import { setUpLocally } from "./config.ts";
 import { configuredDelay, inWords } from "./delay.ts";
-import { longestSleep } from "./hook.ts";
+import { longestSleep } from "./harnesses/index.ts";
+import { claudeSession, claudeCodeHooks } from "./harnesses/claude-code.ts";
 import { ApiError, CliError } from "./errors.ts";
 import { staleSkillCopies } from "./install.ts";
 import { log, type LogFields } from "./log.ts";
@@ -79,8 +80,8 @@ export async function when(connect: () => Api): Promise<number> {
         "when it doesn't, run brief delay just before you end your turn, which tells the hook and returns at once.",
     );
     // This can't see the hook's entry, and one from an earlier brief install can't sleep this long.
-    const earlier = longestSleep(undefined);
-    if (seconds > earlier) {
+    const earlier = longestSleep(claudeCodeHooks.defaultStopTimeout);
+    if (claudeSession() && seconds > earlier) {
       lines.push(
         `If the hook's entry is from an older brief install, it wakes you after about ${inWords(Math.round(earlier / 60) * 60)} instead, ` +
           "until brief install --user updates an entry in the user's settings, or brief install --repo one in the repository's.",
