@@ -150,6 +150,7 @@ To tell them what you did (optional): brief done br_8f3k2m9xq4tz5w7n1c6v "<what 
 - `[o2]` is the option's place on the point as posted: `o1` the first.
 - `Decision: none of your options` means the note is the instruction.
 - `Decision: left to your overall note` means the user answered that point in the `Overall note`: it is the instruction for that point. If it doesn't settle the point, reply and send a new brief.
+- If every point says so, the user answered none of them: nothing is approved, your recommendations included. Follow the `Overall note`, and send a new brief for anything it leaves open.
 - On a `"many"` point, `Decision:` lists every chosen option, one a line, each marked `(your recommendation)` where it was. Do those, and only those.
 - `Overall note` can add work or conditions. Do it.
 - Don't ask again about anything decided. If a note is ambiguous, take the closest reading and state it in the outcome.
