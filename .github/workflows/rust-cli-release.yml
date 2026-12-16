@@ -10,7 +10,8 @@ name: rust-cli release
 # "check" checks the tag, and refuses a tagged commit that is not on main or whose ci.yml run on
 # main did not succeed (.github/scripts/check-main-green.sh): a pull request runs only the Linux
 # checks, and macOS and the release builds run once it lands on main. Tag
-# after that run succeeds, or re-run this workflow once it has. The build jobs build each binary
+# after that run succeeds, or re-run this workflow once it has. Its macOS jobs are not required (a
+# run that did not succeed only in them is accepted): "macos" below builds and runs those binaries. The build jobs build each binary
 # twice and stop if the two differ; they hold no OIDC token, because a build runs every
 # dependency's build script. "release" waits for them, then attests and releases the binaries they
 # made, running no code from the build.
