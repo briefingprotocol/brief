@@ -28,7 +28,7 @@ git merge-base --is-ancestor HEAD origin/main ||
 # The newest run for this commit from a push to main; a re-run updates that run's conclusion.
 # Only the commit a push ends on gets a run, so tag that one.
 check_ci() {
-  local run id status conclusion url jobs others
+  local run id status conclusion url jobs failed others
   run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&per_page=1" \
     --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion) \(.html_url)"') ||
     { refuse "Could not read ci.yml's runs."; return; }
@@ -43,10 +43,13 @@ check_ci() {
   jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=latest&per_page=100" \
     --jq '.jobs[] | "\(.conclusion) \(.name)"') ||
     { refuse "ci.yml's run on main for $GITHUB_SHA ended $conclusion, and its jobs could not be read: $url"; return; }
-  # Nothing listed proves nothing: a run that did not succeed has at least the job that failed it.
-  [[ -n $jobs ]] ||
-    { refuse "ci.yml's run on main for $GITHUB_SHA ended $conclusion, and lists no jobs: $url"; return; }
-  others=$(grep -v -E '^(success|skipped) ' <<<"$jobs" | grep -v -E '^[a-z_]+ [a-z-]+ \(macos-' || true)
+  # The jobs that did not succeed. None listed proves nothing: the run did not succeed, so the job
+  # that failed it is missing from the list.
+  failed=$(grep -v -E '^(success|skipped) ' <<<"$jobs" || true)
+  [[ -n $failed ]] ||
+    { refuse "ci.yml's run on main for $GITHUB_SHA ended $conclusion, and lists no job that did not succeed: $url"; return; }
+  # Only the jobs ci.yml marks continue-on-error are not required: node, core and cli on macos-latest.
+  others=$(grep -v -E '^[a-z_]+ (node|core|cli) \(macos-latest[,)]' <<<"$failed" || true)
   [[ -z $others ]] ||
     { refuse "ci.yml's run on main for $GITHUB_SHA ended $conclusion: $url. Not succeeded: $(tr '\n' ';' <<<"$others")"; return; }
   echo "::notice::ci.yml's run on main ended $conclusion only in its macOS jobs, which are not required: $url"
