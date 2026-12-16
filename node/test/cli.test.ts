@@ -37,11 +37,9 @@ const CLI = new URL("../dist/brief.mjs", import.meta.url).pathname;
 const BRIEFS = new URL("../../vectors/briefs/", import.meta.url).pathname;
 const SKILL = new URL("../../skills/brief/SKILL.md", import.meta.url).pathname;
 const BRIEFING = new URL("../../skills/brief/BRIEFING.md", import.meta.url).pathname;
-// What every request to the relay names this CLI as: package.json's version, as build.mjs puts it
-// in. The tests that drive Api in-process run the sources unbundled, so they get it here.
+// What every request to the relay names this CLI as: package.json's version, as build.mjs puts it in.
 const OWN_VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const USER_AGENT = `brief-node/${OWN_VERSION}`;
-(globalThis as { BRIEF_VERSION?: string }).BRIEF_VERSION = `${OWN_VERSION} (test)`;
 // Both of the skill's files, as bundled, in a harness's skill directory.
 const assertSkill = (dir: string) => {
   assert.equal(readFileSync(join(dir, "SKILL.md"), "utf8"), readFileSync(SKILL, "utf8"));

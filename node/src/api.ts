@@ -19,7 +19,7 @@ import {
   type Credential,
 } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
-import { ownVersion } from "./update.ts";
+import { ownVersion } from "./version.ts";
 import { isUploadId, readCancellation, readContent, readOutcome, readResponse, readsDecisions } from "./plaintext.ts";
 import {
   noReplyInTime,
@@ -46,10 +46,12 @@ export const VERSION_HEADERS: Readonly<Record<string, string>> = {
 /**
  * Every request to the relay, pairing's included: the version headers, and this CLI's name and
  * release as its User-Agent, so the server can tell which CLI is in use. Nothing else of the
- * computer goes with it, and nothing is read back. A function, since the version is put in by build.mjs.
+ * computer goes with it, and nothing is read back. Unbundled, as in a web page, the sources have no
+ * version and name nothing: the page's browser sends its own.
  */
 export function relayHeaders(): Record<string, string> {
-  return { ...VERSION_HEADERS, "User-Agent": `brief-node/${ownVersion()}` };
+  const version = ownVersion();
+  return version === undefined ? { ...VERSION_HEADERS } : { ...VERSION_HEADERS, "User-Agent": `brief-node/${version}` };
 }
 const BRIEF_SPEC_HEADER = "Briefing-Protocol-Brief-Spec";
 const RECORD_TYPE = "application/octet-stream";
