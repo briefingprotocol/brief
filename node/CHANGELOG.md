@@ -8,6 +8,7 @@ What changed in each release of the `brief` CLI, newest first, in the shape of [
 
 - Every brief `brief` posts, the welcome brief included, declares in its encrypted content the date of the protocol rules it was written under, as `protocol`: the newest entry of the specification's changelog that changed the decision rules and that this CLI implements. The date is a constant of the CLI, never a clock's. A brief file still may not hold `protocol`, as it may not hold `spec`.
 - Every request, pairing's included, sends `Briefing-Protocol-Version` with the date of the newest changelog entry this CLI implements, beside `Briefing-Protocol-Spec: 1`. A server decides from it whether this CLI is too old for a request, and answers `426` when it is.
+- Every request to the server, pairing's included, names this CLI and its version as `User-Agent: brief-node/<version>` (the version `brief --version` prints, without the commit), so the server can tell which CLI and which release is in use. Nothing else about your computer goes with it: no operating system, Node version or host name. Before, Node sent its own `User-Agent: node`. The check of npm for a newer version is unchanged.
 
 ### Changed
 

@@ -16,6 +16,9 @@ const JSON_CAP: usize = 1024 * 1024;
 const SPEC_HEADER: &str = "briefing-protocol-spec";
 const VERSION_HEADER: &str = "briefing-protocol-version";
 const BRIEF_SPEC_HEADER: &str = "briefing-protocol-brief-spec";
+// This CLI's name and release, on every request to the relay so the server can tell which CLI is in
+// use; nothing else of the computer goes with it, and nothing is read back.
+const USER_AGENT: &str = concat!("brief-rust/", env!("CARGO_PKG_VERSION"));
 const OCTET_STREAM: &str = "application/octet-stream";
 const ERROR_CODES: &[&str] = &[
     "unauthorized",
@@ -338,6 +341,7 @@ impl Client {
             .request(method, url)
             .header(VERSION_HEADER, NEWEST_ENTRY)
             .header(SPEC_HEADER, "1")
+            .header(header::USER_AGENT, USER_AGENT)
             .timeout(timeout);
         if let Some(credential) = &self.credential {
             request = request.bearer_auth(credential.server_token());

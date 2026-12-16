@@ -37,6 +37,7 @@ brief cancel <id> [reason]
 - The CLI's words do not change: a command that meets a refused record says the record did not open.
 - A brief that breaks a rule is refused before anything is sent: the CLI prints a message that names the field and exits 1 without a stack trace. So is an outcome or a cancel reason over its limit.
 - The CLI says nothing about the date a server states, whatever it is ([Clients](../spec/clients.md#an-agent-side-client), "The version header"): a server that needs a newer CLI says so with `426 upgrade_required`. Nothing the server can make the CLI print gives a command to run, an address to fetch or an instruction to install or update: only `brief --help`, the READMEs and the notice of the CLI's own check of its registry (What leaves the computer, [Clients](../spec/clients.md#an-agent-side-client)) say how to update.
+- **Its name.** Every request to the server, pairing's included, names the CLI that made it and its version, in the `User-Agent` header: `brief-node/<version>` from the Node CLI and `brief-rust/<version>` from the native CLI, where `<version>` is the release `brief --version` prints, without the commit. It carries nothing else: no operating system, architecture, runtime or host name. It is not part of the specification: the CLI reads nothing back, and does the same whatever a server makes of it. The welcome brief's demo image and the check of the CLI's own registry are not requests to the server's API and do not carry it.
 
 What `wait` prints by default is written for an agent to read:
 

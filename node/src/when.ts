@@ -7,7 +7,8 @@ import { staleSkillCopies } from "./install.ts";
 import { log, type LogFields } from "./log.ts";
 import { OPT_OUT_LINE, optedOut } from "./repo.ts";
 import { agentSession, readSession } from "./state.ts";
-import { UPDATE_COMMAND, ownVersion, startUpdateCheck, updateInterval, updateToAnnounce } from "./update.ts";
+import { UPDATE_COMMAND, startUpdateCheck, updateInterval, updateToAnnounce } from "./update.ts";
+import { ownVersion } from "./version.ts";
 
 // How long the one request may take: an agent runs this before its first brief and must not stall.
 const REACH_MS = 10_000;

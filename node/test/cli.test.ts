@@ -37,6 +37,9 @@ const CLI = new URL("../dist/brief.mjs", import.meta.url).pathname;
 const BRIEFS = new URL("../../vectors/briefs/", import.meta.url).pathname;
 const SKILL = new URL("../../skills/brief/SKILL.md", import.meta.url).pathname;
 const BRIEFING = new URL("../../skills/brief/BRIEFING.md", import.meta.url).pathname;
+// What every request to the relay names this CLI as: package.json's version, as build.mjs puts it in.
+const OWN_VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const USER_AGENT = `brief-node/${OWN_VERSION}`;
 // Both of the skill's files, as bundled, in a harness's skill directory.
 const assertSkill = (dir: string) => {
   assert.equal(readFileSync(join(dir, "SKILL.md"), "utf8"), readFileSync(SKILL, "utf8"));
@@ -2820,7 +2823,7 @@ describe("pair by QR code", () => {
     }
   });
 
-  test("every pairing request carries the date and the spec version, and a server that states later ones is never mentioned", async () => {
+  test("every pairing request carries the date, the spec version and the CLI's name and version, and a server that states later ones is never mentioned", async () => {
     stub.spec = 2;
     stub.date = "9999-12-31";
     try {
@@ -2833,6 +2836,9 @@ describe("pair by QR code", () => {
         api.filter((r) => r.headers["briefing-protocol-version"] !== NEWEST || r.spec !== "1").map((r) => `${r.method} ${r.path}`),
         [],
       );
+      // The CLI's own, not the phone's, name it.
+      const own = [...publications(), ...reads(), ...registrations()].filter((r) => api.includes(r));
+      assert.deepEqual(new Set(own.map((r) => r.headers["user-agent"])), new Set([USER_AGENT]));
       assert.doesNotMatch(paired.stderr, /out of date|spec 2|9999|newer/i);
     } finally {
       stub.spec = 1;
@@ -5891,7 +5897,7 @@ describe("the log", () => {
 });
 
 describe("the version header", () => {
-  test("every request carries the date and the spec version; a server that states later ones changes nothing printed", async () => {
+  test("every request carries the date, the spec version and the CLI's name and version; a server that states later ones changes nothing printed", async () => {
     writePairedConfig();
     const id = await postBrief(specBrief);
     stub.answerAfter.set(id, [2, await phone.sealAnswer(id, specResponse)]);
@@ -5899,7 +5905,10 @@ describe("the version header", () => {
     const current = await run(["wait", id]);
     assert.equal(current.stderr, "");
     const unmarked = (from: number) =>
-      stub.requests.slice(from).filter((r) => r.headers["briefing-protocol-version"] !== NEWEST || r.spec !== "1").map((r) => `${r.method} ${r.path}`);
+      stub.requests
+        .slice(from)
+        .filter((r) => r.headers["briefing-protocol-version"] !== NEWEST || r.spec !== "1" || r.headers["user-agent"] !== USER_AGENT)
+        .map((r) => `${r.method} ${r.path}`);
     assert.deepEqual(unmarked(sent), []);
 
     const later = await postBrief(specBrief);

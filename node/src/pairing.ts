@@ -7,7 +7,7 @@
 // Nothing a server sends is ever passed on: no message, no address, no other text from a reply. Every
 // message is the CLI's own, chosen by the step, the status and the spec's error codes; a caller with
 // other words chooses them by the step and by `CodeExpired`.
-import { VERSION_HEADERS, JSON_CAP, REQUEST_MS, delaySeconds, errorCodeOf, parseJson, readCapped } from "./api.ts";
+import { JSON_CAP, REQUEST_MS, delaySeconds, errorCodeOf, parseJson, readCapped, relayHeaders } from "./api.ts";
 import { pairingKeyHash, pairingLink, pairingPayload, type Credential } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
 import { log } from "./log.ts";
@@ -107,7 +107,7 @@ async function pairingRequest(
 ): Promise<Reply> {
   const { deadline } = options;
   if (deadline?.expired()) return { kind: "expired" };
-  const headers: Record<string, string> = { ...VERSION_HEADERS };
+  const headers: Record<string, string> = relayHeaders();
   if (options.body) headers["content-type"] = "application/json";
   if (options.token) headers.authorization = `Bearer ${options.token}`;
   const timeout = AbortSignal.timeout(Math.max(1, Math.ceil(Math.min(REQUEST_MS, options.limitMs ?? Infinity))));

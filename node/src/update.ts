@@ -8,6 +8,7 @@ import { type DurationForms, parseDuration } from "./delay.ts";
 import { readStateFile, writePrivately } from "./local-files.ts";
 import { log } from "./log.ts";
 import { stateDir } from "./state.ts";
+import { ownVersion } from "./version.ts";
 
 // Whether a newer version of this CLI is published. The answer comes from npm, never from the
 // Briefing Room server, which must not be able to tell people to install its code beside their
@@ -18,8 +19,6 @@ import { stateDir } from "./state.ts";
 // The command the website and the README give. The notice names it with "or however they installed
 // it" rather than work out how this copy was installed: the CLI never runs it.
 export const UPDATE_COMMAND = "npm install -g @briefingprotocol/brief";
-// package.json's version and the commit, put in by build.mjs: "0.1.1 (1f3c9a2)".
-declare const BRIEF_VERSION: string;
 
 const PACKAGE = "@briefingprotocol/brief";
 const REGISTRY = "https://registry.npmjs.org";
@@ -158,10 +157,6 @@ function parse(version: unknown): number[] | undefined {
 function isNewer(candidate: number[], than: number[]): boolean {
   for (let i = 0; i < 3; i++) if (candidate[i] !== than[i]) return candidate[i] > than[i];
   return false;
-}
-
-export function ownVersion(): string {
-  return BRIEF_VERSION.split(" ")[0];
 }
 
 // Claims a check when none started within the interval: the time it wrote, or undefined when a
