@@ -8,6 +8,7 @@ What changed in each release of the native `brief` CLI, newest first, in the sha
 
 - Every brief `brief post` and `brief pair` post carries the date of the protocol's decision rules it was written under, `"protocol": "2026-12-15"`, right after `"spec"` in its encrypted content (spec/protocol.md, The brief's date). A brief file still may not contain `protocol`, and `--json` output does not show it.
 - Every request to the server, pairing's included, sends `Briefing-Protocol-Version: 2026-12-15`, the newest entry of the protocol's changelog this CLI implements, beside `Briefing-Protocol-Spec: 1`.
+- Every request to the server, pairing's included, names this CLI and its version as `User-Agent: brief-rust/<version>` (the version `brief --version` prints, without the commit), so the server can tell which CLI and which release is in use. Nothing else about your computer goes with it: no operating system, architecture or host name. Before, it sent no `User-Agent`. The check of crates.io for a newer version is unchanged.
 
 ### Changed
 

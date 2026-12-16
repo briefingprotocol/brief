@@ -19,6 +19,7 @@ import {
   type Credential,
 } from "./crypto.ts";
 import { ApiError, CliError } from "./errors.ts";
+import { ownVersion } from "./update.ts";
 import { isUploadId, readCancellation, readContent, readOutcome, readResponse, readsDecisions } from "./plaintext.ts";
 import {
   noReplyInTime,
@@ -41,6 +42,15 @@ export const VERSION_HEADERS: Readonly<Record<string, string>> = {
   "Briefing-Protocol-Version": NEWEST,
   "Briefing-Protocol-Spec": String(SPEC),
 };
+
+/**
+ * Every request to the relay, pairing's included: the version headers, and this CLI's name and
+ * release as its User-Agent, so the server can tell which CLI is in use. Nothing else of the
+ * computer goes with it, and nothing is read back. A function, since the version is put in by build.mjs.
+ */
+export function relayHeaders(): Record<string, string> {
+  return { ...VERSION_HEADERS, "User-Agent": `brief-node/${ownVersion()}` };
+}
 const BRIEF_SPEC_HEADER = "Briefing-Protocol-Brief-Spec";
 const RECORD_TYPE = "application/octet-stream";
 
@@ -506,7 +516,7 @@ export class Api {
     } = {},
   ): Promise<unknown> {
     const headers: Record<string, string> = {
-      ...VERSION_HEADERS,
+      ...relayHeaders(),
       authorization: `Bearer ${this.credential.serverToken}`,
       ...options.headers,
     };
