@@ -5,7 +5,7 @@ import { log } from "./log.ts";
 import { readConfigFile, saveConfig, tokenVariable } from "./config.ts";
 import { fullyQualified, homeDir, requireHome } from "./local-files.ts";
 import { DEFAULT_DELAY_SECONDS, MAX_DELAY_SECONDS, delaySetting, inWords, parseDelay } from "./delay.ts";
-import { LIMIT_FLAG } from "./hook.ts";
+import { claudeHookEntries } from "./harnesses/claude-code.ts";
 import { repositoryRootOf } from "./repo.ts";
 import { clearSessions } from "./state.ts";
 import skill from "../../skills/brief/SKILL.md";
@@ -123,18 +123,8 @@ export function staleSkillCopies(): { user: string[]; repo: string[] } {
   }
 }
 
-// Claude Code hook entries. The command is silent and exits 0 when brief is
-// not on the PATH, and otherwise hands over to brief with exec, so the Stop
-// hook's exit code 2 and its stderr (the wake message) get through.
-const GUARD = "command -v brief >/dev/null 2>&1 || exit 0; exec ";
-// The timeout covers the longest delay and the hook's margin, and the command passes it, so the hook
-// never sleeps past it (hook.ts, longestSleep).
-const STOP_TIMEOUT = MAX_DELAY_SECONDS + 30;
-export const HOOK_ENTRIES: Record<string, Record<string, unknown>> = {
-  // asyncRewake: runs in the background and wakes the agent on exit 2.
-  Stop: { type: "command", command: `${GUARD}brief hook stop --${LIMIT_FLAG} ${STOP_TIMEOUT}`, asyncRewake: true, timeout: STOP_TIMEOUT },
-  UserPromptSubmit: { type: "command", command: `${GUARD}brief hook prompt`, timeout: 10 },
-};
+const CLAUDE_CODE_HOOK_ENTRIES = claudeHookEntries(MAX_DELAY_SECONDS);
+
 // Ours, in any form `brief` has installed: an earlier Stop entry has no --limit.
 const OUR_COMMAND = /\bbrief hook (stop|prompt)\b/;
 const isOurs = (hook: any) => typeof hook?.command === "string" && OUR_COMMAND.test(hook.command);
@@ -179,7 +169,7 @@ function readSettings({ file }: SettingsFile): Settings | undefined {
   if (
     typeof settings !== "object" || settings === null || Array.isArray(settings) ||
     (hooks !== undefined && (typeof hooks !== "object" || hooks === null || Array.isArray(hooks))) ||
-    Object.keys(HOOK_ENTRIES).some((event) => hooks?.[event] !== undefined && !Array.isArray(hooks[event]))
+    Object.keys(CLAUDE_CODE_HOOK_ENTRIES).some((event) => hooks?.[event] !== undefined && !Array.isArray(hooks[event]))
   ) {
     return undefined;
   }
@@ -210,7 +200,7 @@ function writeSettings({ file }: SettingsFile, settings: Settings): void {
 function addHooks(target: SettingsFile, settings: Settings): HooksOutcome {
   let found = false;
   let changed = false;
-  for (const [event, entry] of Object.entries(HOOK_ENTRIES)) {
+  for (const [event, entry] of Object.entries(CLAUDE_CODE_HOOK_ENTRIES)) {
     const groups: any[] = ((settings.hooks ??= {})[event] ??= []);
     let placed = false;
     for (const group of groups) {

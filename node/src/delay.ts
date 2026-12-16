@@ -8,7 +8,7 @@ import { agentSession, readSession, updateSession } from "./state.ts";
 // `delay`, then this default; 0 means post at once.
 export const DEFAULT_DELAY_SECONDS = 180;
 export const DELAY_VARIABLE = "BRIEFING_DELAY";
-// The Stop hook's timeout in Claude Code's settings (install.ts) must cover the longest wait.
+// The Stop hook's timeout in Claude Code's settings must cover the longest wait.
 export const MAX_DELAY_SECONDS = 3600;
 // Exit code when brief delay is stopped before it ends.
 const STOPPED = 4;
@@ -127,7 +127,7 @@ export async function delay(given: number | undefined): Promise<void> {
     log("delay hooks-own-wait", invalidField);
     console.log(
       // No length: an entry from an earlier brief install, until brief install --user or --repo (whichever
-      // level it is in) updates it, wakes sooner than the delay (hook.ts, longestSleep).
+      // level it is in) updates it, wakes sooner than the delay.
       "The Briefing Room hook is watching this session and will wake you if the user does not reply. " +
         "End your turn; in this session you only need brief delay when your turn ends waiting on the user without a question.",
     );

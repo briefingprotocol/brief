@@ -2,54 +2,24 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { setUpLocally } from "./config.ts";
 import { DEFAULT_DELAY_SECONDS, delaySetting, inWords } from "./delay.ts";
+import { hookHarness, longestSleep, type HookInput } from "./harnesses/index.ts";
 import { log, type LogFields } from "./log.ts";
 import { logSession } from "./log-file.ts";
 import { optedOut } from "./repo.ts";
 import { claimStop, forgetWait, heardFromUser, isBriefingRoomProcess, pruneSessions, readSession, stopProcess, updateSession } from "./state.ts";
 
-// Claude Code hooks. They never send anything, make no network calls, print
-// nothing the model would see unless they mean to, and must never break a
-// session: anything unexpected means exit 0 silently.
-//
-// With the hooks installed they own the wait: `hook stop` (an asyncRewake Stop
-// hook) sleeps for the delay (BRIEFING_DELAY, 3 minutes by default), or as long as its time limit
-// allows, after a turn that ends waiting on the user and wakes the agent if nobody replied; `hook prompt` (the UserPromptSubmit hook)
-// cancels that wait as soon as the user writes.
-
-// A brief is already out: posted, or being waited on after a post without --wait.
-const RUNNING_BRIEF = /(^|[\s;&|(])brief\s+(post|wait)\b/;
-const RUNNING_DELAY = /(^|[\s;&|(])brief\s+delay\b/;
 // How much of the end of the message may hold the question: enough for a
 // question followed by a short list of options.
 export const QUESTION_WINDOW = 300;
-
-// The Stop entry passes the time limit Claude Code gives it (its `timeout`, install.ts), and the
-// hook never sleeps past it less this margin, which covers its own start and wake: Claude Code kills
-// a hook at its limit, and a killed hook wakes nobody. An entry without the flag is from an install
-// before it, whose timeout was 210.
-export const LIMIT_FLAG = "limit";
-const EARLIER_LIMIT_SECONDS = 210;
-const LIMIT_MARGIN_SECONDS = 20;
-/** The longest a hook given `limit` (undefined for an earlier entry) sleeps, in seconds. */
-export const longestSleep = (limit: number | undefined) => Math.max(0, (limit ?? EARLIER_LIMIT_SECONDS) - LIMIT_MARGIN_SECONDS);
 
 const wakeMessage = (seconds: number) =>
   `The user has not replied for ${inWords(seconds)}. If you are waiting on them, send it as a brief now, following the brief ` +
   "skill (or your Briefing Room instructions), and post it with brief post <file> --wait. If you are not waiting on them, do nothing.";
 
-interface HookInput {
-  session_id?: unknown;
-  cwd?: unknown;
-  stop_hook_active?: unknown;
-  background_tasks?: unknown;
-  last_assistant_message?: unknown;
-  prompt?: unknown;
-}
-
 // The input, and its text, which tells one stop from another. Undefined for anything but an object
 // with a session id. A parse error is swallowed here because its message quotes the input, which
 // the log must not.
-function readInput(): { input: HookInput & { session_id: string }; text: string } | undefined {
+function readInput(): { input: HookInput; text: string } | undefined {
   let text;
   let input;
   try {
@@ -77,10 +47,6 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function running(tasks: unknown, pattern: RegExp): boolean {
-  return Array.isArray(tasks) && tasks.some((task) => typeof task?.command === "string" && pattern.test(task.command));
-}
-
 // Mechanical and cheap: drop code, URLs and quoted text, whose question marks
 // aren't the agent asking (a button's label, a brief's title), then look for
 // the last question mark. Quotes count on one line: double quotes, straight
@@ -101,19 +67,6 @@ function messageShape(message: string): { chars: number; mark: number | undefine
   return { chars: prose.length, mark: at === -1 ? undefined : prose.length - 1 - at };
 }
 
-// Claude Code also runs UserPromptSubmit for turns nobody typed: a background
-// command finishing or this Stop hook's own wake (a task notification), and a
-// background subagent's report or another session's message (an agent
-// message). Those must not count as the user replying, or a subagent reporting
-// back would cancel the wait and every wake would re-arm the hook at once.
-function notTyped(prompt: unknown): "task-notification" | "agent-message" | undefined {
-  if (typeof prompt !== "string") return undefined;
-  const start = prompt.trimStart();
-  if (start.startsWith("<task-notification>")) return "task-notification";
-  if (start.startsWith("Another Claude session sent a message") || start.startsWith("<agent-message")) return "agent-message";
-  return undefined;
-}
-
 // brief hook prompt: the user has written, so any pending wait is over.
 export function promptHook(): void {
   try {
@@ -124,11 +77,16 @@ export function promptHook(): void {
       log("prompt skip", { reason: off });
       return;
     }
+    const harness = hookHarness(input);
+    if (!harness) {
+      log("prompt skip", { reason: "unsupported-harness" });
+      return;
+    }
     const sessionId = input.session_id;
     updateSession(sessionId, (record) => {
       record.hooksActive = true;
     });
-    const kind = notTyped(input.prompt);
+    const kind = harness.nonUserPrompt(input.prompt);
     if (kind) log(`prompt ${kind}`);
     else log("prompt user", { stopped: heardFromUser(sessionId) });
     pruneSessions();
@@ -138,8 +96,7 @@ export function promptHook(): void {
   }
 }
 
-// brief hook stop: returns the exit code. 2 wakes the agent with the
-// message on stderr; anything else is silent. Every run logs what it decided.
+// brief hook stop returns the harness's exit code and logs what it decided.
 // `limit` is the entry's --limit, undefined without one or for a value it can't use.
 export async function stopHook(limit: number | undefined): Promise<number> {
   // A delay the hook can't use (BRIEFING_DELAY's or the config file's) is the default, never in the
@@ -157,6 +114,8 @@ export async function stopHook(limit: number | undefined): Promise<number> {
     const off = offHere(input.cwd);
     if (off) return skip(off);
     const sessionId = input.session_id;
+    const harness = hookHarness(input);
+    if (!harness) return skip("unsupported-harness");
     if (!claimStop(sessionId, text)) return skip("duplicate");
     updateSession(sessionId, (r) => {
       r.hooksActive = true;
@@ -171,7 +130,7 @@ export async function stopHook(limit: number | undefined): Promise<number> {
       marked = r.waitingSince !== undefined;
       delete r.waitingSince;
     });
-    if (running(input.background_tasks, RUNNING_BRIEF) || isBriefingRoomProcess(record.briefPid, "post|wait")) {
+    if (harness.hasBackgroundTask(input, "brief") || isBriefingRoomProcess(record.briefPid, "post|wait")) {
       // A brief being out settles a wait an earlier stop left pending, whose
       // wake would look only at the session record, which may not know of it.
       updateSession(sessionId, (r) => {
@@ -195,7 +154,7 @@ export async function stopHook(limit: number | undefined): Promise<number> {
       return skip("already-woke", { asked: asked ? "yes" : "no" });
     }
     // An agent-started timer is already waiting.
-    if (isBriefingRoomProcess(record.delayPid, "delay") || running(input.background_tasks, RUNNING_DELAY)) {
+    if (isBriefingRoomProcess(record.delayPid, "delay") || harness.hasBackgroundTask(input, "delay")) {
       return skip("delay-running", { asked: asked ? "yes" : "no" });
     }
 
@@ -223,7 +182,8 @@ export async function stopHook(limit: number | undefined): Promise<number> {
       process.exit(0);
     };
     for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.once(signal, stopped);
-    const longest = longestSleep(limit) * 1000;
+    const timeout = limit ?? harness.defaultStopTimeout;
+    const longest = longestSleep(timeout) * 1000;
     const capped = until - now > longest;
     const left = Math.max(0, capped ? longest : until - now);
     log("stop wait", {
@@ -233,33 +193,50 @@ export async function stopHook(limit: number | undefined): Promise<number> {
       replaced: replaced ? "yes" : undefined,
       deadline: keep ? "kept" : undefined,
       capped: capped ? "yes" : undefined,
-      limit: capped ? (limit ?? EARLIER_LIMIT_SECONDS) : undefined,
+      limit: capped ? timeout : undefined,
       ...delayField,
     });
     await new Promise((resolve) => setTimeout(resolve, left));
 
-    // A newer stop or a prompt may have taken over while this slept, and a
-    // brief may have gone out: posted, or waited on, by the agent or a
-    // command it left running.
-    const after = readSession(sessionId);
-    if (after.waitToken !== token) {
-      log("stop superseded");
-      return 0;
+    // A prompt can still arrive while a harness is connecting to wake the agent.
+    // Let the harness claim the wait immediately before sending its continuation.
+    const claim = () => {
+      const after = readSession(sessionId);
+      if (after.waitToken !== token) {
+        log("stop superseded");
+        return false;
+      }
+      const out = (after.briefOutAt ?? 0) >= startedAt
+        ? "brief-sent"
+        : isBriefingRoomProcess(after.briefPid, "post|wait") ? "brief-running" : undefined;
+      let claimed = false;
+      updateSession(sessionId, (r) => {
+        if (r.waitToken !== token) return;
+        forgetWait(r);
+        if (!out) r.wokeAt = Date.now();
+        claimed = true;
+      });
+      if (!claimed) {
+        log("stop superseded");
+        return false;
+      }
+      if (out) {
+        log("stop quiet", { reason: out });
+        return false;
+      }
+      log("stop wake");
+      return true;
+    };
+    const feedback = wakeMessage(Math.round((now + left - startedAt) / 1000));
+    try {
+      return await harness.wake({ input, message: feedback, claim });
+    } finally {
+      if (readSession(sessionId).waitToken === token) {
+        updateSession(sessionId, (r) => {
+          if (r.waitToken === token) forgetWait(r);
+        });
+      }
     }
-    const out = (after.briefOutAt ?? 0) >= startedAt ? "brief-sent" : isBriefingRoomProcess(after.briefPid, "post|wait") ? "brief-running" : undefined;
-    updateSession(sessionId, (r) => {
-      if (r.waitToken !== token) return;
-      forgetWait(r);
-      if (!out) r.wokeAt = Date.now();
-    });
-    if (out) {
-      log("stop quiet", { reason: out });
-      return 0;
-    }
-    log("stop wake");
-    // How long the user has had, which a capped wait makes shorter than the delay.
-    process.stderr.write(wakeMessage(Math.round((now + left - startedAt) / 1000)) + "\n");
-    return 2;
   } catch (err) {
     log("stop error", { message: errorMessage(err) });
     return 0;
