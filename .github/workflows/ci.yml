@@ -11,6 +11,10 @@ name: ci
 # catch is caught after the merge, before any release: node-publish.yml and rust-cli-release.yml
 # refuse a tag on a commit whose run of this workflow on main did not succeed.
 #
+# The macOS jobs are not required: one that fails, or is cancelled because no macOS runner was to be
+# had, does not fail the run (continue-on-error) or stop a release (check-main-green.sh). The
+# release of the native CLI builds and runs its macOS binaries itself.
+#
 # The weekly schedule runs only the audit, because advisories arrive without a push.
 on:
   push:
@@ -26,6 +30,7 @@ jobs:
   node:
     if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -55,6 +60,7 @@ jobs:
   core:
     if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -78,6 +84,7 @@ jobs:
   cli:
     if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
