@@ -11,19 +11,26 @@ import { scalarLength, truncate } from "./text.ts";
 import { checkOutcomeText } from "./validate.ts";
 
 
-// The demo image on the first point, served by the Briefing Room server rather than shipped in the
-// CLI. Only these bytes are used, so a server can't put a picture of its own into a brief this
-// computer seals: to change the image, change the server's file, test/swipe-right.png and this hash
-// together (a test holds them to each other).
-const DEMO_IMAGE_PATH = "/welcome/swipe-right.png";
-const DEMO_IMAGE_SHA256 = "cb29d01ea6b56cf5dbbf0e81ddfb35e6fbee88e190363d581bfa281f1de65a72";
-// Well over the image's size, so a server can't make the CLI read much before the hash refuses it.
+// The demo images, one a point, each showing the swipe its point teaches, served by the Briefing Room
+// server rather than shipped in the CLI. Only these bytes are used, so a server can't put a picture of
+// its own into a brief this computer seals: to change an image, change the server's file, its copy in
+// test/ and its hash here together (a test holds them to each other). `file` is also the image's path
+// in the brief: its bytes are given to sendBrief from memory, never from a file.
+const DEMO_IMAGES = [
+  {
+    file: "swipe-right.png",
+    sha256: "cb29d01ea6b56cf5dbbf0e81ddfb35e6fbee88e190363d581bfa281f1de65a72",
+    caption: "A point card swiped right",
+  },
+  { file: "swipe-left.png", sha256: "c6115961f9b6ccb462ba548b612331fb1d6380ea847a736a5bd9194edb683e61", caption: "A point card swiped left" },
+  { file: "swipe-down.png", sha256: "6ed7e0797189a33c94908cfe334ff3ee8922c5f9672631b87da89387140fe49e", caption: "A point card swiped down" },
+];
+// Well over an image's size, so a server can't make the CLI read much before the hash refuses it.
 const DEMO_IMAGE_CAP = 512 * 1024;
-// The fetch gets 10 s, and the fetch and the upload together 15 s: past that the brief goes without.
-const DEMO_IMAGE_FETCH_MS = 10_000;
-const DEMO_IMAGE_MS = 15_000;
-// The image's path in the brief: its bytes are given to sendBrief from memory, never from a file.
-const DEMO_IMAGE_PATH_IN_BRIEF = "swipe-right.png";
+// The three fetches together get 10 s, and the fetches and the uploads together 15 s: past that the
+// brief goes without.
+const DEMO_IMAGES_FETCH_MS = 10_000;
+const DEMO_IMAGES_MS = 15_000;
 
 // Checked against the app. The cover and the review share the title (the review shows no body), so
 // it is "Swipe right to continue", which holds on both; the cover's body says to drag the review
@@ -32,7 +39,9 @@ const DEMO_IMAGE_PATH_IN_BRIEF = "swipe-right.png";
 // choice), and the third is a `many` point with two of its three recommended, so it shows that more
 // than one can be ticked. Names no computer: the CLI never learns the name the environment was given
 // in the app.
-export function welcomeBrief(image?: string) {
+export function welcomeBrief(withImages: boolean) {
+  const images = (point: number) =>
+    withImages ? [{ path: DEMO_IMAGES[point].file, caption: DEMO_IMAGES[point].caption }] : [];
   return {
     title: "Swipe right to continue",
     body:
@@ -44,15 +53,16 @@ export function welcomeBrief(image?: string) {
         title: "Accept the recommendation",
         tag: "Swipe right",
         body:
-          `Swipe right to accept and move on${image ? ", as shown in the Approved picture" : ""}. ` +
+          `Swipe right to accept and move on${withImages ? ", as shown in the Approved picture" : ""}. ` +
           "Tapping the option only ticks it; swiping is what moves on.",
-        images: image ? [{ path: image, caption: "A point card swiped right" }] : [],
+        images: images(0),
         options: [{ label: "Swiped right to accept", recommended: true }],
       },
       {
         title: "Put a point aside for later",
         tag: "Swipe left",
         body: "Swipe left for Later to set this aside. When the review shows Continue, swipe right to bring it back, then swipe right to accept.",
+        images: images(1),
         options: [
           { label: "Tried Later, then accepted", recommended: true },
           { label: "Accepted without trying Later" },
@@ -64,6 +74,7 @@ export function welcomeBrief(image?: string) {
         body:
           "Swipe down to go back up to the brief card. Swipe right on Continue for the next open point, which may be this one or one you set aside. " +
           "You can tick more than one option here; a swipe right accepts the recommended ones.",
+        images: images(2),
         select: "many",
         options: [
           { label: "Went back up to the brief", recommended: true },
@@ -76,17 +87,17 @@ export function welcomeBrief(image?: string) {
 }
 
 /**
- * Posts the welcome brief, with the demo image when the server serves exactly it. Without it, or when
- * its upload fails or runs past DEMO_IMAGE_MS, the brief goes without the image: the image is a
- * nicety, the brief is not.
+ * Posts the welcome brief, with its demo images when the server serves exactly them. The images go
+ * together or not at all: when one is missing, or an upload fails or runs past DEMO_IMAGES_MS, the
+ * brief goes without any. They are a nicety, the brief is not.
  */
 export async function sendWelcome(api: Api): Promise<{ brief: Brief; image: boolean }> {
   const started = Date.now();
-  const image = await fetchDemoImage(api.server);
-  if (image) {
-    // An Api of its own, so the deadline bounds the image's upload and not the brief.
+  const images = await fetchDemoImages(api.server);
+  if (images) {
+    // An Api of its own, so the deadline bounds the images' uploads and not the brief.
     const uploader = new Api(api.server, api.credential);
-    uploader.deadline = started + DEMO_IMAGE_MS;
+    uploader.deadline = started + DEMO_IMAGES_MS;
     let uploadFailed = false;
     const poster: BriefPoster = {
       server: api.server,
@@ -102,32 +113,35 @@ export async function sendWelcome(api: Api): Promise<{ brief: Brief; image: bool
       },
     };
     try {
-      const images = imagesInMemory(new Map([[DEMO_IMAGE_PATH_IN_BRIEF, image]]));
-      return { brief: await sendBrief(poster, welcomeBrief(DEMO_IMAGE_PATH_IN_BRIEF), images), image: true };
+      return { brief: await sendBrief(poster, welcomeBrief(true), imagesInMemory(images)), image: true };
     } catch (err) {
       if (!uploadFailed) throw err;
     }
   }
-  return { brief: await sendBrief(api, welcomeBrief(), imagesInMemory(new Map())), image: false };
+  return { brief: await sendBrief(api, welcomeBrief(false), imagesInMemory(new Map())), image: false };
 }
 
-// A plain GET of a public file, with no token, no redirect followed, a time limit and a cap; anything
-// but those exact bytes is no image.
-async function fetchDemoImage(server: ApiAddress): Promise<Buffer | undefined> {
+// Plain GETs of public files, one after another, with no token, no redirect followed, one time limit
+// for them all and a cap on each. The first that isn't exactly its bytes ends it: there are no images.
+async function fetchDemoImages(server: ApiAddress): Promise<Map<string, Buffer> | undefined> {
+  const signal = AbortSignal.timeout(DEMO_IMAGES_FETCH_MS);
+  const images = new Map<string, Buffer>();
   try {
-    const res = await fetch(`${server.url}${DEMO_IMAGE_PATH}`, { redirect: "manual", signal: AbortSignal.timeout(DEMO_IMAGE_FETCH_MS) });
-    if (res.status !== 200) {
-      void res.body?.cancel().catch(() => {});
-      return undefined;
+    for (const { file, sha256: expected } of DEMO_IMAGES) {
+      const res = await fetch(`${server.url}/welcome/${file}`, { redirect: "manual", signal });
+      if (res.status !== 200) {
+        void res.body?.cancel().catch(() => {});
+        return undefined;
+      }
+      const bytes = await readCapped(res, DEMO_IMAGE_CAP);
+      if (!bytes || sha256(bytes).toString("hex") !== expected) return undefined;
+      images.set(file, bytes);
     }
-    const bytes = await readCapped(res, DEMO_IMAGE_CAP);
-    if (!bytes || sha256(bytes).toString("hex") !== DEMO_IMAGE_SHA256) return undefined;
-    return bytes;
+    return images;
   } catch {
     return undefined;
   }
 }
-
 
 // The note quoted in the outcome is cut to this many scalars.
 const QUOTED = 100;

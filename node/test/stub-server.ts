@@ -187,9 +187,11 @@ export class StubServer {
   readonly oneTimeKeys = new Map<string, { key: string; expiresAt: number }>();
   readonly pairings = new Map<string, PendingPairing>();
   readonly pairingFailures: { leave: PairingFailure[]; read: PairingFailure[]; register: PairingFailure[] } = { leave: [], read: [], register: [] };
-  // What the server serves at /welcome/swipe-right.png, the welcome brief's demo image: a copy of the real file,
-  // other bytes, or null for a 404.
-  demoImage: Buffer | null = readFileSync(new URL("./swipe-right.png", import.meta.url));
+  // What the server serves under /welcome/, the welcome brief's demo images: copies of the real files, or
+  // other bytes. A name that isn't here is a 404.
+  demoImages = new Map(
+    ["swipe-right.png", "swipe-left.png", "swipe-down.png"].map((name) => [name, readFileSync(new URL(name, import.meta.url))]),
+  );
   private server: Server | undefined;
   private seq = 0;
 
@@ -233,11 +235,12 @@ export class StubServer {
     });
     const body = await readBody(req);
 
-    // A static file of the site's, outside the API.
-    if (req.method === "GET" && path === "/welcome/swipe-right.png") {
-      if (!this.demoImage) return send(res, 404, {});
+    // The site's static files, outside the API.
+    if (req.method === "GET" && path.startsWith("/welcome/")) {
+      const image = this.demoImages.get(path.slice("/welcome/".length));
+      if (!image) return send(res, 404, {});
       res.writeHead(200, { "content-type": "image/png" });
-      return void res.end(this.demoImage);
+      return void res.end(image);
     }
 
     res.setHeader("briefing-protocol-spec", String(this.spec));

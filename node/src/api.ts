@@ -270,7 +270,7 @@ export class Api {
   // the brief is still waiting, runs past it or starts after it. The answer or cancellation a poll has
   // found, and the brief record when that poll found it, are not cut off: each has only its own time
   // limit, so a record that exists is delivered. An upload is held to it too, its bytes' PUT included:
-  // the welcome brief gives its demo image's upload one, so a server that stalls can't hold the brief up.
+  // the welcome brief gives its demo images' uploads one, so a server that stalls can't hold the brief up.
   deadline = Infinity;
   // Fetches `getBrief` let fail and went on without (an outcome, a second look at the metadata), so
   // a wait does not log a poll that had one as recovered.

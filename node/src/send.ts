@@ -37,7 +37,7 @@ export interface ImageSource {
   read(file: string): Buffer | "missing" | "not a file";
 }
 
-/** Images held in memory by path, for `pair`'s welcome brief, whose demo image never touches a disk. */
+/** Images held in memory by path, for `pair`'s welcome brief, whose demo images never touch a disk. */
 export function imagesInMemory(images: ReadonlyMap<string, Buffer>): ImageSource {
   return { locate: (path) => path, read: (path) => images.get(path) ?? "missing" };
 }
