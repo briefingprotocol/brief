@@ -341,7 +341,7 @@ describe("the CLI's own source", () => {
       readdirSync(dir).flatMap((name) => {
         const path = new URL(name, dir);
         if (statSync(path).isDirectory()) return walk(new URL(`${name}/`, dir));
-        // An image is bytes, not source: test/swipe-right.png.
+        // An image is bytes, not source: the welcome brief's demo images.
         return name.endsWith(".png") ? [] : [path];
       });
     const control = (code: number) => code < 0x20 || (code >= 0x7f && code <= 0x9f);

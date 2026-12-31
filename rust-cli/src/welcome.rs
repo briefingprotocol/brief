@@ -12,9 +12,32 @@ use crate::error::{Error, Result};
 use crate::pair::signal_status;
 use crate::workflow::{Signals, log};
 
-const DEMO_PATH: &str = "/welcome/swipe-right.png";
-const DEMO_FILE: &str = "swipe-right.png";
-const DEMO_HASH: &str = "cb29d01ea6b56cf5dbbf0e81ddfb35e6fbee88e190363d581bfa281f1de65a72";
+/// A point's demo image, which the server serves at `/welcome/<file>`. Only the bytes with this
+/// hash are used, so the server can't choose the picture.
+struct DemoImage {
+    file: &'static str,
+    sha256: &'static str,
+    caption: &'static str,
+}
+
+/// One a point, in the points' order, each showing the swipe its point teaches.
+const DEMO_IMAGES: [DemoImage; 3] = [
+    DemoImage {
+        file: "swipe-right.png",
+        sha256: "cb29d01ea6b56cf5dbbf0e81ddfb35e6fbee88e190363d581bfa281f1de65a72",
+        caption: "A point card swiped right",
+    },
+    DemoImage {
+        file: "swipe-left.png",
+        sha256: "c6115961f9b6ccb462ba548b612331fb1d6380ea847a736a5bd9194edb683e61",
+        caption: "A point card swiped left",
+    },
+    DemoImage {
+        file: "swipe-down.png",
+        sha256: "6ed7e0797189a33c94908cfe334ff3ee8922c5f9672631b87da89387140fe49e",
+        caption: "A point card swiped down",
+    },
+];
 const STOPPED: &str = "Stopped waiting. The welcome brief is on your device; answer it anytime.";
 
 pub(crate) fn run(client: &Client, paired_with_code: bool, signals: &Signals) -> Result<u8> {
@@ -89,16 +112,8 @@ fn stopped_after_save(signal: &'static str, paired_with_code: bool) -> u8 {
 
 fn send(client: &Client, signals: &Signals) -> Result<Value> {
     let deadline = Instant::now() + Duration::from_secs(15);
-    let image = client
-        .public_bytes(DEMO_PATH, 512 * 1024, Duration::from_secs(10), || {
-            signals.pending().is_some()
-        })
-        .ok()
-        .filter(|bytes| hex::encode(Sha256::digest(bytes)) == DEMO_HASH);
-    let mut images = HashMap::new();
-    if let Some(image) = image {
-        images.insert(DEMO_FILE.to_owned(), image);
-    }
+    // Together or not at all: without one of them, the brief goes without any.
+    let images = fetch_demo_images(client, signals).unwrap_or_default();
     commands::send_welcome_brief(
         client,
         draft(!images.is_empty()),
@@ -109,14 +124,39 @@ fn send(client: &Client, signals: &Signals) -> Result<Value> {
     )
 }
 
-fn draft(has_image: bool) -> Value {
-    let (images, shown) = if has_image {
-        (
-            json!([{ "path": DEMO_FILE, "caption": "A point card swiped right" }]),
-            ", as shown in the Approved picture",
-        )
+/// One after another, all within 10 seconds, ending at the first that isn't exactly its bytes.
+fn fetch_demo_images(client: &Client, signals: &Signals) -> Option<HashMap<String, Vec<u8>>> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    DEMO_IMAGES
+        .iter()
+        .map(|image| {
+            client
+                .public_bytes(
+                    &format!("/welcome/{}", image.file),
+                    512 * 1024,
+                    deadline.saturating_duration_since(Instant::now()),
+                    || signals.pending().is_some(),
+                )
+                .ok()
+                .filter(|bytes| hex::encode(Sha256::digest(bytes)) == image.sha256)
+                .map(|bytes| (image.file.to_owned(), bytes))
+        })
+        .collect()
+}
+
+fn draft(has_images: bool) -> Value {
+    let images = |point: usize| {
+        if has_images {
+            let image = &DEMO_IMAGES[point];
+            json!([{ "path": image.file, "caption": image.caption }])
+        } else {
+            json!([])
+        }
+    };
+    let shown = if has_images {
+        ", as shown in the Approved picture"
     } else {
-        (json!([]), "")
+        ""
     };
     json!({
         "title": "Swipe right to continue",
@@ -127,13 +167,14 @@ fn draft(has_image: bool) -> Value {
                 "title": "Accept the recommendation",
                 "tag": "Swipe right",
                 "body": format!("Swipe right to accept and move on{shown}. Tapping the option only ticks it; swiping is what moves on."),
-                "images": images,
+                "images": images(0),
                 "options": [{ "label": "Swiped right to accept", "recommended": true }]
             },
             {
                 "title": "Put a point aside for later",
                 "tag": "Swipe left",
                 "body": "Swipe left for Later to set this aside. When the review shows Continue, swipe right to bring it back, then swipe right to accept.",
+                "images": images(1),
                 "options": [
                     { "label": "Tried Later, then accepted", "recommended": true },
                     { "label": "Accepted without trying Later" }
@@ -143,6 +184,7 @@ fn draft(has_image: bool) -> Value {
                 "title": "Go back up to the brief",
                 "tag": "Swipe down",
                 "body": "Swipe down to go back up to the brief card. Swipe right on Continue for the next open point, which may be this one or one you set aside. You can tick more than one option here; a swipe right accepts the recommended ones.",
+                "images": images(2),
                 "select": "many",
                 "options": [
                     { "label": "Went back up to the brief", "recommended": true },

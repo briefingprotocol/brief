@@ -138,6 +138,32 @@ const briefId = /^br_[a-z0-9]{20}$/;
 const configPath = (home) => join(home, ".config", "briefingroom", "config.json");
 const readConfig = async (home) => JSON.parse(await readFile(configPath(home), "utf8"));
 
+test("the Rust welcome brief goes without any demo image when one is missing or wrong, or the uploads run late", async () => {
+  await withRelay(async ({ brief, phone, relay }) => {
+    const real = relay.demoImages;
+    const cases = [
+      ["one missing", () => relay.demoImages.delete("swipe-down.png")],
+      ["another picture's bytes", () => relay.demoImages.set("swipe-left.png", real.get("swipe-right.png"))],
+      // Each upload is quick enough alone: the 15 seconds are for all three together.
+      ["uploads too slow together", () => relay.slow.push({ path: /^\/uploads$/, ms: 6_000 })],
+    ];
+    for (const [name, arrange] of cases) {
+      relay.demoImages = new Map(real);
+      arrange();
+      const started = Date.now();
+      const pairing = await brief(rust, ["pair", "--token"], {
+        stdin: (await phone.addEnvironment("interop-welcome")) + "\n",
+        variables: { BRIEFING_API_URL: relay.url },
+      });
+      success(pairing, `Rust pair --token, ${name}`);
+      assert.ok(Date.now() - started < 20_000, `${name}: took ${Date.now() - started} ms`);
+      const welcome = (await phone.open([...relay.briefs.keys()].at(-1))).content;
+      assert.deepEqual(welcome.points.map((point) => (point.images ?? []).length), [0, 0, 0], name);
+      assert.doesNotMatch(welcome.points[0].body, /picture/, name);
+    }
+  });
+});
+
 test(`pasted pairing, encrypted image and answer, and both CLI readers (${swift ? "Swift" : "Node"} phone)`, async () => {
   await withRelay(async ({ brief, home, phone, relay }) => {
     const credential = await phone.addEnvironment("interop-paste");
@@ -155,7 +181,12 @@ test(`pasted pairing, encrypted image and answer, and both CLI readers (${swift 
 
     assert.equal(relay.briefs.size, 1, "pairing stores a welcome brief");
     const [welcomeId] = relay.briefs.keys();
-    assert.equal((await phone.open(welcomeId)).content.title, "Swipe right to continue");
+    const welcome = (await phone.open(welcomeId)).content;
+    assert.equal(welcome.title, "Swipe right to continue");
+    for (const [i, name] of ["swipe-right.png", "swipe-left.png", "swipe-down.png"].entries()) {
+      const [image] = welcome.points[i].images;
+      assert.deepEqual(await phone.image(welcomeId, image), relay.demoImages.get(name), name);
+    }
 
     const image = await readFile(sourceImage);
     await copyFile(sourceImage, join(home, "sample.png"));

@@ -321,29 +321,37 @@ describe("pair", () => {
       ],
     );
     assert.equal(welcome.meta.environment.name, "studio-mbp");
-    // The demo image the site serves, sealed like any other, on the first point.
-    const [image] = welcome.content.points[0].images;
-    assert.deepEqual(await phone.image(id, image), stub.demoImage);
+    // The demo images the site serves, sealed like any other, each on the point that teaches its swipe.
+    assert.deepEqual(
+      welcome.content.points.map((point: any) => point.images.map((image: any) => image.caption)),
+      [["A point card swiped right"], ["A point card swiped left"], ["A point card swiped down"]],
+    );
+    for (const [i, name] of ["swipe-right.png", "swipe-left.png", "swipe-down.png"].entries()) {
+      assert.deepEqual(await phone.image(id, welcome.content.points[i].images[0]), stub.demoImages.get(name), name);
+    }
     assert.match(welcome.content.points[0].body, /as shown in the Approved picture/);
-    assert.deepEqual(welcome.content.points.slice(1).map((point: any) => point.images.length), [0, 0]);
     // Off a terminal it does not wait for the answer.
     assert.doesNotMatch(result.stdout, /Waiting for your answer/);
     assert.doesNotMatch(result.stdout + result.stderr, /bpk1_|bpa_/);
   });
 
-  test("the welcome brief goes without its demo image when the server serves other bytes, none, or the upload fails", async () => {
-    const real = stub.demoImage;
+  test("the welcome brief goes without its demo images when the server serves other bytes for one, lacks one, or an upload fails", async () => {
+    const real = stub.demoImages;
     const cases: [string, () => void][] = [
-      ["other bytes", () => (stub.demoImage = Buffer.concat([real!, Buffer.from([0])]))],
-      ["a 404", () => (stub.demoImage = null)],
+      ["other bytes", () => stub.demoImages.set("swipe-left.png", Buffer.concat([real.get("swipe-left.png")!, Buffer.from([0])]))],
+      ["a real image in another's place", () => stub.demoImages.set("swipe-down.png", real.get("swipe-right.png")!)],
+      ["a 404", () => stub.demoImages.delete("swipe-down.png")],
       ["a failed upload", () => stub.failing.push({ path: /^\/uploads$/, status: 503 })],
-      // Held past the image's 15 s, the upload is given up and the brief goes without it, not minutes later.
+      // Held past the images' 15 s, the upload is given up and the brief goes without them, not minutes later.
       ["a stalled upload", () => stub.slow.push({ path: /^\/uploads$/, ms: 25_000 })],
-      // Creating the upload is quick, the PUT of its bytes is not: the image's deadline bounds that too.
+      // Each upload is quick enough alone: the 15 s are for all three together.
+      ["uploads too slow together", () => stub.slow.push({ path: /^\/uploads$/, ms: 6_000 })],
+      // Creating the upload is quick, the PUT of its bytes is not: the images' deadline bounds that too.
       ["a stalled PUT of the bytes", () => stub.slow.push({ path: /^\/uploads\/[^/]+$/, ms: 25_000 })],
     ];
     try {
       for (const [name, arrange] of cases) {
+        stub.demoImages = new Map(real);
         arrange();
         const started = Date.now();
         const result = await run(["pair", "--token"], { stdin: `${await phone.addEnvironment("studio-mbp")}\n` });
@@ -352,14 +360,13 @@ describe("pair", () => {
         assert.equal(result.stderr, "", name);
         const id = result.stdout.match(/Sent a welcome brief \((br_[a-z0-9]{20})\)/)![1];
         const welcome = await phone.open(id);
-        assert.equal(welcome.content.points[0].images.length, 0, name);
+        assert.deepEqual(welcome.content.points.map((point: any) => point.images.length), [0, 0, 0], name);
         assert.doesNotMatch(welcome.content.points[0].body, /picture/, name);
-        stub.demoImage = real;
         stub.failing.length = 0;
         stub.slow.length = 0;
       }
     } finally {
-      stub.demoImage = real;
+      stub.demoImages = real;
       stub.failing.length = 0;
       stub.slow.length = 0;
     }

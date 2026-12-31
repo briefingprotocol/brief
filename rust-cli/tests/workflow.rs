@@ -1187,7 +1187,7 @@ fn every_request_states_the_cli_s_date_and_name_and_a_later_relay_s_is_never_men
     );
     // The welcome brief, which `pair --token` posts once it has saved the credential.
     assert!(paths[3].starts_with("put /api/v1/briefs/br_"), "{paths:?}");
-    // The welcome brief's demo image is a public file, not a request of the relay API: it carries
+    // The welcome brief's demo images are public files, not requests of the relay API: they carry
     // none of these, not even the CLI's name.
     let user_agent = format!(
         "\r\nuser-agent: brief-rust/{}\r\n",
